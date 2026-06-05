@@ -223,6 +223,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChartData"
 
+  /intelligence/market-scan:
+    get:
+      operationId: getMarketScan
+      tags: [intelligence]
+      summary: Run a full market intelligence scan across top 200 assets
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketScan"
+
   /intelligence/{assetId}:
     get:
       operationId: getIntelligence
@@ -511,6 +524,85 @@ components:
             type: array
             items:
               type: number
+
+    ScoredAsset:
+      type: object
+      required: [id, name, symbol, currentPrice, priceChange24h, priceChange7d, marketCap, volume24h, trendScore, momentumScore, volumeScore, riskScore, opportunityScore]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        image:
+          type: ["string", "null"]
+        currentPrice:
+          type: number
+        priceChange24h:
+          type: number
+        priceChange7d:
+          type: number
+        marketCap:
+          type: number
+        volume24h:
+          type: number
+        trendScore:
+          type: integer
+        momentumScore:
+          type: integer
+        volumeScore:
+          type: integer
+        riskScore:
+          type: integer
+        opportunityScore:
+          type: integer
+
+    MarketScanSummary:
+      type: object
+      required: [bullishCount, bearishCount, neutralCount, avgOpportunityScore, dominantTrend, totalScanned, topGainer, topLoser]
+      properties:
+        bullishCount:
+          type: integer
+        bearishCount:
+          type: integer
+        neutralCount:
+          type: integer
+        avgOpportunityScore:
+          type: number
+        dominantTrend:
+          type: string
+        totalScanned:
+          type: integer
+        topGainer:
+          type: string
+        topLoser:
+          type: string
+
+    MarketScan:
+      type: object
+      required: [topOpportunities, momentumLeaders, volumeBreakouts, highConvictionTrends, summary, scannedAt]
+      properties:
+        topOpportunities:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredAsset"
+        momentumLeaders:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredAsset"
+        volumeBreakouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredAsset"
+        highConvictionTrends:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredAsset"
+        summary:
+          $ref: "#/components/schemas/MarketScanSummary"
+        scannedAt:
+          type: string
 
     IntelligenceReport:
       type: object

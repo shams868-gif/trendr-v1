@@ -168,6 +168,88 @@ export const GetAssetChartResponse = zod.object({
 
 
 /**
+ * @summary Run a full market intelligence scan across top 200 assets
+ */
+export const GetMarketScanResponse = zod.object({
+  "topOpportunities": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "symbol": zod.string(),
+  "image": zod.string().nullish(),
+  "currentPrice": zod.number(),
+  "priceChange24h": zod.number(),
+  "priceChange7d": zod.number(),
+  "marketCap": zod.number(),
+  "volume24h": zod.number(),
+  "trendScore": zod.number(),
+  "momentumScore": zod.number(),
+  "volumeScore": zod.number(),
+  "riskScore": zod.number(),
+  "opportunityScore": zod.number()
+})),
+  "momentumLeaders": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "symbol": zod.string(),
+  "image": zod.string().nullish(),
+  "currentPrice": zod.number(),
+  "priceChange24h": zod.number(),
+  "priceChange7d": zod.number(),
+  "marketCap": zod.number(),
+  "volume24h": zod.number(),
+  "trendScore": zod.number(),
+  "momentumScore": zod.number(),
+  "volumeScore": zod.number(),
+  "riskScore": zod.number(),
+  "opportunityScore": zod.number()
+})),
+  "volumeBreakouts": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "symbol": zod.string(),
+  "image": zod.string().nullish(),
+  "currentPrice": zod.number(),
+  "priceChange24h": zod.number(),
+  "priceChange7d": zod.number(),
+  "marketCap": zod.number(),
+  "volume24h": zod.number(),
+  "trendScore": zod.number(),
+  "momentumScore": zod.number(),
+  "volumeScore": zod.number(),
+  "riskScore": zod.number(),
+  "opportunityScore": zod.number()
+})),
+  "highConvictionTrends": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "symbol": zod.string(),
+  "image": zod.string().nullish(),
+  "currentPrice": zod.number(),
+  "priceChange24h": zod.number(),
+  "priceChange7d": zod.number(),
+  "marketCap": zod.number(),
+  "volume24h": zod.number(),
+  "trendScore": zod.number(),
+  "momentumScore": zod.number(),
+  "volumeScore": zod.number(),
+  "riskScore": zod.number(),
+  "opportunityScore": zod.number()
+})),
+  "summary": zod.object({
+  "bullishCount": zod.number(),
+  "bearishCount": zod.number(),
+  "neutralCount": zod.number(),
+  "avgOpportunityScore": zod.number(),
+  "dominantTrend": zod.string(),
+  "totalScanned": zod.number(),
+  "topGainer": zod.string(),
+  "topLoser": zod.string()
+}),
+  "scannedAt": zod.string()
+})
+
+
+/**
  * @summary Get intelligence analysis for an asset
  */
 export const GetIntelligenceParams = zod.object({

@@ -30,6 +30,7 @@ import type {
   HealthStatus,
   IntelligenceReport,
   MarketAsset,
+  MarketScan,
   MessageResponse,
   SearchAssetsParams,
   SearchHistoryInput,
@@ -810,6 +811,83 @@ export function useGetAssetChart<TData = Awaited<ReturnType<typeof getAssetChart
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAssetChartQueryOptions(assetId,days,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetMarketScanUrl = () => {
+
+
+
+
+  return `/api/intelligence/market-scan`
+}
+
+/**
+ * @summary Run a full market intelligence scan across top 200 assets
+ */
+export const getMarketScan = async ( options?: RequestInit): Promise<MarketScan> => {
+
+  return customFetch<MarketScan>(getGetMarketScanUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMarketScanQueryKey = () => {
+    return [
+    `/api/intelligence/market-scan`
+    ] as const;
+    }
+
+
+export const getGetMarketScanQueryOptions = <TData = Awaited<ReturnType<typeof getMarketScan>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMarketScan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMarketScanQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMarketScan>>> = ({ signal }) => getMarketScan({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMarketScan>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMarketScanQueryResult = NonNullable<Awaited<ReturnType<typeof getMarketScan>>>
+export type GetMarketScanQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Run a full market intelligence scan across top 200 assets
+ */
+
+export function useGetMarketScan<TData = Awaited<ReturnType<typeof getMarketScan>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMarketScan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMarketScanQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

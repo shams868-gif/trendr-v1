@@ -110,6 +110,44 @@ export interface ChartData {
   prices: number[][];
 }
 
+export interface ScoredAsset {
+  id: string;
+  name: string;
+  symbol: string;
+  /** @nullable */
+  image?: string | null;
+  currentPrice: number;
+  priceChange24h: number;
+  priceChange7d: number;
+  marketCap: number;
+  volume24h: number;
+  trendScore: number;
+  momentumScore: number;
+  volumeScore: number;
+  riskScore: number;
+  opportunityScore: number;
+}
+
+export interface MarketScanSummary {
+  bullishCount: number;
+  bearishCount: number;
+  neutralCount: number;
+  avgOpportunityScore: number;
+  dominantTrend: string;
+  totalScanned: number;
+  topGainer: string;
+  topLoser: string;
+}
+
+export interface MarketScan {
+  topOpportunities: ScoredAsset[];
+  momentumLeaders: ScoredAsset[];
+  volumeBreakouts: ScoredAsset[];
+  highConvictionTrends: ScoredAsset[];
+  summary: MarketScanSummary;
+  scannedAt: string;
+}
+
 export interface IntelligenceSignal {
   type: string;
   message: string;
