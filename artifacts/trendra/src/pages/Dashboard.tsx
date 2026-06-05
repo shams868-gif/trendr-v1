@@ -1,13 +1,15 @@
 import { Layout } from "@/components/layout/Layout";
-import { useGetWatchlist, useGetTopMarkets, useGetSearchHistory, useGetTrendingAssets } from "@workspace/api-client-react";
+import { useGetWatchlist, useGetTopMarkets, useGetSearchHistory, useGetTrendingAssets, useRemoveFromWatchlist, getGetWatchlistQueryKey } from "@workspace/api-client-react";
 import { useAuthStore } from "@/hooks/use-auth";
 import { Redirect, Link } from "wouter";
-import { Activity, Star, History, TrendingUp, TrendingDown, Clock, Search } from "lucide-react";
+import { Activity, Star, History, TrendingUp, TrendingDown, Clock, Search, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function Dashboard() {
   const { isAuthenticated } = useAuthStore();
+  const queryClient = useQueryClient();
 
   if (!isAuthenticated && typeof window !== 'undefined') {
     return <Redirect to="/" />;
@@ -28,6 +30,14 @@ export default function Dashboard() {
   
   const { data: trending, isLoading: trendingLoading } = useGetTrendingAssets({
     query: { enabled: isAuthenticated }
+  });
+
+  const removeFromWatchlist = useRemoveFromWatchlist({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetWatchlistQueryKey() });
+      }
+    }
   });
 
   // Enrich watchlist with current market data if available
@@ -69,35 +79,49 @@ export default function Dashboard() {
                 ) : enrichedWatchlist && enrichedWatchlist.length > 0 ? (
                   <div className="divide-y divide-white/5">
                     {enrichedWatchlist.map((item) => (
-                      <Link key={item.id} href={`/asset/${item.assetId}`} className="flex items-center justify-between p-4 hover:bg-primary/5 transition-colors group">
-                        <div className="flex items-center gap-4">
-                          {item.assetImage ? (
-                            <img src={item.assetImage} alt={item.assetName} className="w-8 h-8 rounded-full border border-primary/20" />
+                      <div key={item.id} className="flex items-center gap-2 p-4 hover:bg-primary/5 transition-colors group">
+                        <Link href={`/asset/${item.assetId}`} className="flex items-center justify-between flex-1 min-w-0">
+                          <div className="flex items-center gap-4 min-w-0">
+                            {item.assetImage ? (
+                              <img src={item.assetImage} alt={item.assetName} className="w-8 h-8 rounded-full border border-primary/20 shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-black/50 border border-primary/20 flex items-center justify-center font-mono text-xs shrink-0">
+                                {item.assetSymbol?.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-bold text-foreground group-hover:text-primary transition-colors truncate">{item.assetName}</div>
+                              <div className="font-mono text-xs text-muted-foreground uppercase">{item.assetSymbol}</div>
+                            </div>
+                          </div>
+                          
+                          {item.marketData ? (
+                            <div className="text-right shrink-0 ml-4">
+                              <div className="font-mono font-bold">
+                                ${item.marketData.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                              </div>
+                              <div className={`font-mono text-xs flex items-center justify-end gap-1 ${item.marketData.priceChange24h >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                                {item.marketData.priceChange24h >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                                {Math.abs(item.marketData.priceChange24h).toFixed(2)}%
+                              </div>
+                            </div>
                           ) : (
-                            <div className="w-8 h-8 rounded-full bg-black/50 border border-primary/20 flex items-center justify-center font-mono text-xs">
-                              {item.assetSymbol?.slice(0, 2).toUpperCase()}
-                            </div>
+                            <div className="font-mono text-xs text-muted-foreground tracking-widest shrink-0 ml-4">AWAITING DATA</div>
                           )}
-                          <div>
-                            <div className="font-bold text-foreground group-hover:text-primary transition-colors">{item.assetName}</div>
-                            <div className="font-mono text-xs text-muted-foreground uppercase">{item.assetSymbol}</div>
-                          </div>
-                        </div>
-                        
-                        {item.marketData ? (
-                          <div className="text-right">
-                            <div className="font-mono font-bold">
-                              ${item.marketData.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
-                            </div>
-                            <div className={`font-mono text-xs flex items-center justify-end gap-1 ${item.marketData.priceChange24h >= 0 ? 'text-primary' : 'text-destructive'}`}>
-                              {item.marketData.priceChange24h >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                              {Math.abs(item.marketData.priceChange24h).toFixed(2)}%
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="font-mono text-xs text-muted-foreground tracking-widest">AWAITING DATA</div>
-                        )}
-                      </Link>
+                        </Link>
+
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            removeFromWatchlist.mutate({ assetId: item.assetId });
+                          }}
+                          disabled={removeFromWatchlist.isPending}
+                          className="shrink-0 p-1.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50"
+                          title="Remove from watchlist"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 ) : (

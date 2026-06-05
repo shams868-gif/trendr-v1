@@ -1,17 +1,19 @@
 import { useParams } from "wouter";
 import { Layout } from "@/components/layout/Layout";
-import { useGetAsset, useGetAssetChart, useGetIntelligence, useAddToWatchlist, useRemoveFromWatchlist, useGetWatchlist } from "@workspace/api-client-react";
+import { useGetAsset, useGetAssetChart, useGetIntelligence, useAddToWatchlist, useRemoveFromWatchlist, useGetWatchlist, getGetWatchlistQueryKey } from "@workspace/api-client-react";
 import { Activity, AlertTriangle, TrendingUp, TrendingDown, Star, Globe, Twitter, AlertCircle } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/hooks/use-auth";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function Asset() {
   const params = useParams();
   const assetId = params.assetId || "";
   const { isAuthenticated, setLoginModalOpen } = useAuthStore();
+  const queryClient = useQueryClient();
 
   const { data: asset, isLoading: assetLoading } = useGetAsset(assetId, {
     query: { enabled: !!assetId }
@@ -29,29 +31,41 @@ export default function Asset() {
     query: { enabled: isAuthenticated }
   });
 
-  const addToWatchlist = useAddToWatchlist();
-  const removeFromWatchlist = useRemoveFromWatchlist();
+  const addToWatchlist = useAddToWatchlist({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetWatchlistQueryKey() });
+      }
+    }
+  });
+
+  const removeFromWatchlist = useRemoveFromWatchlist({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetWatchlistQueryKey() });
+      }
+    }
+  });
 
   const isWatchlisted = watchlist?.some(item => item.assetId === assetId);
+  const isPending = addToWatchlist.isPending || removeFromWatchlist.isPending;
 
   const handleWatchlistToggle = () => {
     if (!isAuthenticated) {
       setLoginModalOpen(true);
       return;
     }
+    if (isPending) return;
 
     if (isWatchlisted) {
-      const item = watchlist?.find(i => i.assetId === assetId);
-      if (item) {
-        removeFromWatchlist.mutate({ id: item.id });
-      }
+      removeFromWatchlist.mutate({ assetId });
     } else if (asset) {
       addToWatchlist.mutate({
         data: {
           assetId: asset.id,
           assetName: asset.name,
           assetSymbol: asset.symbol,
-          assetImage: asset.image
+          assetImage: asset.image ?? undefined
         }
       });
     }
