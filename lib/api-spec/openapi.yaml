@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Trendra Market Intelligence Platform API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: assets
+    description: Market assets
+  - name: watchlist
+    description: User watchlist
+  - name: search
+    description: Search history
+  - name: intelligence
+    description: AI intelligence reports
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +34,576 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/signup:
+    post:
+      operationId: signup
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentials"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentials"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /assets/search:
+    get:
+      operationId: searchAssets
+      tags: [assets]
+      summary: Search assets
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AssetSearchResult"
+
+  /assets/trending:
+    get:
+      operationId: getTrendingAssets
+      tags: [assets]
+      summary: Get trending assets
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrendingAsset"
+
+  /assets/markets:
+    get:
+      operationId: getTopMarkets
+      tags: [assets]
+      summary: Get top market assets
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MarketAsset"
+
+  /assets/{assetId}:
+    get:
+      operationId: getAsset
+      tags: [assets]
+      summary: Get full asset data
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /assets/{assetId}/chart/{days}:
+    get:
+      operationId: getAssetChart
+      tags: [assets]
+      summary: Get asset price chart data
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: days
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChartData"
+
+  /intelligence/{assetId}:
+    get:
+      operationId: getIntelligence
+      tags: [intelligence]
+      summary: Get intelligence analysis for an asset
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntelligenceReport"
+
+  /watchlist:
+    get:
+      operationId: getWatchlist
+      tags: [watchlist]
+      summary: Get user watchlist
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WatchlistItem"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      operationId: addToWatchlist
+      tags: [watchlist]
+      summary: Add asset to watchlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchlistInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchlistItem"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /watchlist/{assetId}:
+    delete:
+      operationId: removeFromWatchlist
+      tags: [watchlist]
+      summary: Remove asset from watchlist
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /search-history:
+    get:
+      operationId: getSearchHistory
+      tags: [search]
+      summary: Get user search history
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchHistoryItem"
+    post:
+      operationId: addSearchHistory
+      tags: [search]
+      summary: Log a search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchHistoryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchHistoryItem"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    AuthCredentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+
+    User:
+      type: object
+      required: [id, email, createdAt]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        createdAt:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+
+    AssetSearchResult:
+      type: object
+      required: [id, name, symbol]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        thumb:
+          type: ["string", "null"]
+        marketCapRank:
+          type: ["integer", "null"]
+
+    TrendingAsset:
+      type: object
+      required: [id, name, symbol, thumb, score]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        thumb:
+          type: string
+        score:
+          type: integer
+        priceChange24h:
+          type: ["number", "null"]
+        price:
+          type: ["number", "null"]
+
+    MarketAsset:
+      type: object
+      required: [id, name, symbol, currentPrice, marketCap, volume24h, priceChange24h, marketCapRank]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        image:
+          type: ["string", "null"]
+        currentPrice:
+          type: number
+        marketCap:
+          type: number
+        volume24h:
+          type: number
+        priceChange24h:
+          type: number
+        priceChange7d:
+          type: ["number", "null"]
+        marketCapRank:
+          type: integer
+        circulatingSupply:
+          type: ["number", "null"]
+
+    AssetDetail:
+      type: object
+      required: [id, name, symbol, currentPrice, marketCap, volume24h, priceChange24h, marketCapRank]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbol:
+          type: string
+        image:
+          type: ["string", "null"]
+        currentPrice:
+          type: number
+        marketCap:
+          type: number
+        volume24h:
+          type: number
+        priceChange24h:
+          type: number
+        priceChange7d:
+          type: ["number", "null"]
+        priceChange30d:
+          type: ["number", "null"]
+        marketCapRank:
+          type: integer
+        circulatingSupply:
+          type: ["number", "null"]
+        totalSupply:
+          type: ["number", "null"]
+        maxSupply:
+          type: ["number", "null"]
+        allTimeHigh:
+          type: ["number", "null"]
+        allTimeHighDate:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        homepage:
+          type: ["string", "null"]
+        twitterHandle:
+          type: ["string", "null"]
+
+    ChartData:
+      type: object
+      required: [prices]
+      properties:
+        prices:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+
+    IntelligenceReport:
+      type: object
+      required: [assetId, trendScore, riskScore, trendDirection, trendStrength, riskLevel, signals]
+      properties:
+        assetId:
+          type: string
+        trendScore:
+          type: integer
+        riskScore:
+          type: integer
+        trendDirection:
+          type: string
+        trendStrength:
+          type: string
+        riskLevel:
+          type: string
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntelligenceSignal"
+        executiveSummary:
+          type: ["string", "null"]
+        sentiment:
+          type: ["string", "null"]
+
+    IntelligenceSignal:
+      type: object
+      required: [type, message, severity]
+      properties:
+        type:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+
+    WatchlistItem:
+      type: object
+      required: [id, assetId, assetName, assetSymbol, addedAt]
+      properties:
+        id:
+          type: integer
+        assetId:
+          type: string
+        assetName:
+          type: string
+        assetSymbol:
+          type: string
+        assetImage:
+          type: ["string", "null"]
+        addedAt:
+          type: string
+
+    WatchlistInput:
+      type: object
+      required: [assetId, assetName, assetSymbol]
+      properties:
+        assetId:
+          type: string
+        assetName:
+          type: string
+        assetSymbol:
+          type: string
+        assetImage:
+          type: ["string", "null"]
+
+    SearchHistoryItem:
+      type: object
+      required: [id, query, assetId, assetName, searchedAt]
+      properties:
+        id:
+          type: integer
+        query:
+          type: string
+        assetId:
+          type: string
+        assetName:
+          type: string
+        assetSymbol:
+          type: ["string", "null"]
+        searchedAt:
+          type: string
+
+    SearchHistoryInput:
+      type: object
+      required: [query, assetId, assetName]
+      properties:
+        query:
+          type: string
+        assetId:
+          type: string
+        assetName:
+          type: string
+        assetSymbol:
+          type: ["string", "null"]

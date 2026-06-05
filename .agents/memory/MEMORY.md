@@ -1,0 +1,2 @@
+- [Trendra architecture](trendra-arch.md) — JWT auth in localStorage, CoinGecko proxy server-side, Replit PG over Supabase
+- [Orval Params collision](orval-params-collision.md) — operations with both path+query params generate duplicate Params type; fix by making days a path segment
