@@ -7,6 +7,7 @@ import Home from "@/pages/Home";
 import Asset from "@/pages/Asset";
 import Dashboard from "@/pages/Dashboard";
 import RadarPage from "@/pages/Radar";
+import IntelReportPage from "@/pages/IntelReport";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/asset/:assetId" component={Asset} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/radar" component={RadarPage} />
+      <Route path="/intel" component={IntelReportPage} />
       <Route component={NotFound} />
     </Switch>
   );

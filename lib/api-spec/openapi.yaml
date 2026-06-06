@@ -223,6 +223,37 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChartData"
 
+  /intelligence/query:
+    post:
+      operationId: queryIntelligence
+      tags: [intelligence]
+      summary: Ask the Trendra intelligence engine a question in natural language
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntelligenceQueryRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntelligenceQueryResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: AI service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /intelligence/market-scan:
     get:
       operationId: getMarketScan
@@ -602,6 +633,70 @@ components:
         summary:
           $ref: "#/components/schemas/MarketScanSummary"
         scannedAt:
+          type: string
+
+    IntelligenceQueryRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+
+    IntelligenceQuerySignal:
+      type: object
+      required: [label, description, weight]
+      properties:
+        label:
+          type: string
+        description:
+          type: string
+        weight:
+          type: string
+
+    IntelligenceQueryRisk:
+      type: object
+      required: [label, description]
+      properties:
+        label:
+          type: string
+        description:
+          type: string
+
+    IntelligenceQueryResponse:
+      type: object
+      required: [question, mode, conclusion, reasoning, confidenceScore, dataContext, assets, signals, risks]
+      properties:
+        question:
+          type: string
+        mode:
+          type: string
+        conclusion:
+          type: string
+        reasoning:
+          type: string
+        assets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoredAsset"
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntelligenceQuerySignal"
+        risks:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntelligenceQueryRisk"
+        confidenceScore:
+          type: integer
+        opportunityScore:
+          type: ["integer", "null"]
+        trendScore:
+          type: ["integer", "null"]
+        riskScore:
+          type: ["integer", "null"]
+        marketContext:
+          type: ["string", "null"]
+        dataContext:
           type: string
 
     IntelligenceReport:

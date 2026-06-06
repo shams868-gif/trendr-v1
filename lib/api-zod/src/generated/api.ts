@@ -168,6 +168,52 @@ export const GetAssetChartResponse = zod.object({
 
 
 /**
+ * @summary Ask the Trendra intelligence engine a question in natural language
+ */
+export const QueryIntelligenceBody = zod.object({
+  "question": zod.string()
+})
+
+export const QueryIntelligenceResponse = zod.object({
+  "question": zod.string(),
+  "mode": zod.string(),
+  "conclusion": zod.string(),
+  "reasoning": zod.string(),
+  "assets": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "symbol": zod.string(),
+  "image": zod.string().nullish(),
+  "currentPrice": zod.number(),
+  "priceChange24h": zod.number(),
+  "priceChange7d": zod.number(),
+  "marketCap": zod.number(),
+  "volume24h": zod.number(),
+  "trendScore": zod.number(),
+  "momentumScore": zod.number(),
+  "volumeScore": zod.number(),
+  "riskScore": zod.number(),
+  "opportunityScore": zod.number()
+})),
+  "signals": zod.array(zod.object({
+  "label": zod.string(),
+  "description": zod.string(),
+  "weight": zod.string()
+})),
+  "risks": zod.array(zod.object({
+  "label": zod.string(),
+  "description": zod.string()
+})),
+  "confidenceScore": zod.number(),
+  "opportunityScore": zod.number().nullish(),
+  "trendScore": zod.number().nullish(),
+  "riskScore": zod.number().nullish(),
+  "marketContext": zod.string().nullish(),
+  "dataContext": zod.string()
+})
+
+
+/**
  * @summary Run a full market intelligence scan across top 200 assets
  */
 export const GetMarketScanResponse = zod.object({

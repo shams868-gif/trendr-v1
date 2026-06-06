@@ -148,6 +148,41 @@ export interface MarketScan {
   scannedAt: string;
 }
 
+export interface IntelligenceQueryRequest {
+  question: string;
+}
+
+export interface IntelligenceQuerySignal {
+  label: string;
+  description: string;
+  weight: string;
+}
+
+export interface IntelligenceQueryRisk {
+  label: string;
+  description: string;
+}
+
+export interface IntelligenceQueryResponse {
+  question: string;
+  mode: string;
+  conclusion: string;
+  reasoning: string;
+  assets: ScoredAsset[];
+  signals: IntelligenceQuerySignal[];
+  risks: IntelligenceQueryRisk[];
+  confidenceScore: number;
+  /** @nullable */
+  opportunityScore?: number | null;
+  /** @nullable */
+  trendScore?: number | null;
+  /** @nullable */
+  riskScore?: number | null;
+  /** @nullable */
+  marketContext?: string | null;
+  dataContext: string;
+}
+
 export interface IntelligenceSignal {
   type: string;
   message: string;

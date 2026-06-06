@@ -28,6 +28,8 @@ import type {
   ChartData,
   GetTopMarketsParams,
   HealthStatus,
+  IntelligenceQueryRequest,
+  IntelligenceQueryResponse,
   IntelligenceReport,
   MarketAsset,
   MarketScan,
@@ -822,6 +824,77 @@ export function useGetAssetChart<TData = Awaited<ReturnType<typeof getAssetChart
 
 
 
+
+export const getQueryIntelligenceUrl = () => {
+
+
+
+
+  return `/api/intelligence/query`
+}
+
+/**
+ * @summary Ask the Trendra intelligence engine a question in natural language
+ */
+export const queryIntelligence = async (intelligenceQueryRequest: IntelligenceQueryRequest, options?: RequestInit): Promise<IntelligenceQueryResponse> => {
+
+  return customFetch<IntelligenceQueryResponse>(getQueryIntelligenceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      intelligenceQueryRequest,)
+  }
+);}
+
+
+
+
+export const getQueryIntelligenceMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof queryIntelligence>>, TError,{data: BodyType<IntelligenceQueryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof queryIntelligence>>, TError,{data: BodyType<IntelligenceQueryRequest>}, TContext> => {
+
+const mutationKey = ['queryIntelligence'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof queryIntelligence>>, {data: BodyType<IntelligenceQueryRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  queryIntelligence(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QueryIntelligenceMutationResult = NonNullable<Awaited<ReturnType<typeof queryIntelligence>>>
+    export type QueryIntelligenceMutationBody = BodyType<IntelligenceQueryRequest>
+    export type QueryIntelligenceMutationError = ErrorType<ApiError>
+
+    /**
+ * @summary Ask the Trendra intelligence engine a question in natural language
+ */
+export const useQueryIntelligence = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof queryIntelligence>>, TError,{data: BodyType<IntelligenceQueryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof queryIntelligence>>,
+        TError,
+        {data: BodyType<IntelligenceQueryRequest>},
+        TContext
+      > => {
+      return useMutation(getQueryIntelligenceMutationOptions(options));
+    }
 
 export const getGetMarketScanUrl = () => {
 

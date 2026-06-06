@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { GoogleGenAI } from "@google/genai";
 
 const router = Router();
 
@@ -102,6 +103,298 @@ function scoreAsset(c: any): ScoredAsset {
 // Server-side cache: avoid hammering CoinGecko on every page load
 let scanCache: { data: unknown; expiresAt: number } | null = null;
 const SCAN_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+// ─── Query result cache (10 min TTL, max 50 entries) ─────────────────────────
+const QUERY_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
+const QUERY_TTL_MS = 10 * 60 * 1000;
+const QUERY_CACHE_MAX = 50;
+
+function getCachedQuery(key: string) {
+  const entry = QUERY_CACHE.get(key);
+  if (!entry || Date.now() >= entry.expiresAt) { QUERY_CACHE.delete(key); return null; }
+  return entry.data;
+}
+function setCachedQuery(key: string, data: unknown) {
+  if (QUERY_CACHE.size >= QUERY_CACHE_MAX) {
+    const oldest = QUERY_CACHE.keys().next().value;
+    if (oldest) QUERY_CACHE.delete(oldest);
+  }
+  QUERY_CACHE.set(key, { data, expiresAt: Date.now() + QUERY_TTL_MS });
+}
+
+function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY not set");
+  return new GoogleGenAI({ apiKey });
+}
+
+// ─── Detect query mode ────────────────────────────────────────────────────────
+type QueryMode = "comparison" | "single_asset" | "discovery";
+
+function detectMode(question: string): { mode: QueryMode; assets: string[] } {
+  const q = question.toLowerCase();
+  // Comparison: "eth vs sol", "compare btc and eth"
+  const vsMatch = q.match(/\b([a-z0-9]+)\s+vs\.?\s+([a-z0-9]+)\b/);
+  if (vsMatch) return { mode: "comparison", assets: [vsMatch[1], vsMatch[2]] };
+  const compareMatch = q.match(/compare\s+([a-z0-9]+)\s+(?:and|with)\s+([a-z0-9]+)/);
+  if (compareMatch) return { mode: "comparison", assets: [compareMatch[1], compareMatch[2]] };
+  // Single asset: "analyze avax", "what about sol", "tell me about btc"
+  const analyzeMatch = q.match(/(?:analyze|analysis|about|for|on)\s+([a-z0-9]+)\b/);
+  if (analyzeMatch) return { mode: "single_asset", assets: [analyzeMatch[1]] };
+  return { mode: "discovery", assets: [] };
+}
+
+function buildIntelligenceContext(scan: any, mode: QueryMode, mentionedAssets: string[]): string {
+  const all: any[] = [
+    ...(scan.topOpportunities ?? []),
+    ...(scan.momentumLeaders ?? []),
+    ...(scan.volumeBreakouts ?? []),
+    ...(scan.highConvictionTrends ?? []),
+  ];
+
+  // Deduplicate by id
+  const seen = new Set<string>();
+  const unique = all.filter((a) => { if (seen.has(a.id)) return false; seen.add(a.id); return true; });
+
+  let context = `=== TRENDRA MARKET INTELLIGENCE DATA ===\n`;
+  context += `Scan Time: ${scan.scannedAt}\n`;
+  context += `Market Bias: ${scan.summary?.dominantTrend?.toUpperCase()} (${scan.summary?.bullishCount} bullish / ${scan.summary?.neutralCount} neutral / ${scan.summary?.bearishCount} bearish out of ${scan.summary?.totalScanned} assets)\n`;
+  context += `Average Opportunity Score: ${scan.summary?.avgOpportunityScore}/100\n`;
+  context += `Top Gainer: ${scan.summary?.topGainer} | Top Loser: ${scan.summary?.topLoser}\n\n`;
+
+  if (mode === "comparison" || mode === "single_asset") {
+    // Pull the specific assets if found in scan data
+    const found = unique.filter((a) =>
+      mentionedAssets.some(
+        (m) => a.symbol?.toLowerCase() === m || a.id?.toLowerCase().includes(m) || a.name?.toLowerCase().includes(m)
+      )
+    );
+    if (found.length > 0) {
+      context += `=== SPECIFIC ASSET DATA ===\n`;
+      found.forEach((a) => {
+        context += `\n${a.name} (${a.symbol?.toUpperCase()})\n`;
+        context += `  Price: $${a.currentPrice} | 24h: ${a.priceChange24h?.toFixed(2)}% | 7d: ${a.priceChange7d?.toFixed(2)}%\n`;
+        context += `  Market Cap: $${(a.marketCap / 1e9)?.toFixed(2)}B | Volume 24h: $${(a.volume24h / 1e6)?.toFixed(1)}M\n`;
+        context += `  Trend Score: ${a.trendScore}/100\n`;
+        context += `  Momentum Score: ${a.momentumScore}/100\n`;
+        context += `  Volume Score: ${a.volumeScore}/100\n`;
+        context += `  Risk Score: ${a.riskScore}/100 (higher = riskier)\n`;
+        context += `  Opportunity Score: ${a.opportunityScore}/100\n`;
+      });
+    } else {
+      context += `NOTE: The requested asset(s) [${mentionedAssets.join(", ")}] were not found in the current top-200 scan. Scores are unavailable.\n`;
+    }
+  }
+
+  // Always include top opportunities for context
+  context += `\n=== TOP EMERGING OPPORTUNITIES (ranked by Opportunity Score) ===\n`;
+  scan.topOpportunities?.slice(0, 8).forEach((a: any, i: number) => {
+    context += `${i + 1}. ${a.name} (${a.symbol?.toUpperCase()}) — Opp:${a.opportunityScore} Trend:${a.trendScore} Mom:${a.momentumScore} Vol:${a.volumeScore} Risk:${a.riskScore} | 24h:${a.priceChange24h?.toFixed(1)}% 7d:${a.priceChange7d?.toFixed(1)}%\n`;
+  });
+
+  context += `\n=== MOMENTUM LEADERS ===\n`;
+  scan.momentumLeaders?.slice(0, 6).forEach((a: any, i: number) => {
+    context += `${i + 1}. ${a.name} (${a.symbol?.toUpperCase()}) — Mom:${a.momentumScore} Trend:${a.trendScore} | 24h:${a.priceChange24h?.toFixed(1)}%\n`;
+  });
+
+  context += `\n=== VOLUME BREAKOUTS ===\n`;
+  scan.volumeBreakouts?.slice(0, 6).forEach((a: any, i: number) => {
+    context += `${i + 1}. ${a.name} (${a.symbol?.toUpperCase()}) — Vol:${a.volumeScore} | Turnover:${a.marketCap > 0 ? ((a.volume24h / a.marketCap) * 100).toFixed(1) : "?"}%\n`;
+  });
+
+  context += `\n=== HIGH CONVICTION TRENDS ===\n`;
+  scan.highConvictionTrends?.slice(0, 6).forEach((a: any, i: number) => {
+    context += `${i + 1}. ${a.name} (${a.symbol?.toUpperCase()}) — Trend:${a.trendScore} | 7d:${a.priceChange7d?.toFixed(1)}%\n`;
+  });
+
+  return context;
+}
+
+const QUERY_SYSTEM_PROMPT = `You are the Trendra Intelligence Engine — a proprietary market intelligence analyst.
+
+RULES:
+1. You ONLY analyze using the Trendra intelligence data provided to you. Never use outside knowledge to make claims about specific scores or prices.
+2. Every conclusion must cite specific Trendra scores (Opportunity Score, Trend Score, Momentum Score, Volume Score, Risk Score).
+3. If Trendra data for a requested asset is not available, state: "Insufficient Trendra intelligence data available for [asset]."
+4. Do NOT give generic crypto advice. Every statement must be grounded in the provided data.
+5. Be direct and analytical — like a hedge fund analyst, not a chatbot.
+
+SCORE REFERENCE:
+- Opportunity Score (0-100): Composite signal strength. 70+ = strong, 50-69 = moderate, <50 = weak.
+- Trend Score (0-100): Price directional bias. >55 = bullish, <45 = bearish.
+- Momentum Score (0-100): Acceleration vs 7d baseline. >65 = accelerating.
+- Volume Score (0-100): Vol/MCap turnover. >70 = breakout activity.
+- Risk Score (0-100): Higher = riskier. >65 = high risk.
+
+OUTPUT FORMAT (respond ONLY with valid JSON, no markdown):
+{
+  "mode": "discovery|single_asset|comparison",
+  "conclusion": "2-3 sentence direct analytical conclusion",
+  "reasoning": "3-5 sentence explanation citing specific scores and signals",
+  "signals": [
+    {"label": "signal name", "description": "what this signal means", "weight": "high|medium|low"}
+  ],
+  "risks": [
+    {"label": "risk name", "description": "specific risk identified"}
+  ],
+  "confidenceScore": 0-100,
+  "opportunityScore": null or integer (primary asset's opportunity score if applicable),
+  "trendScore": null or integer,
+  "riskScore": null or integer,
+  "marketContext": "1 sentence on the broader market context from the data",
+  "dataContext": "brief note on which Trendra data sections informed this answer"
+}`;
+
+// ─── POST /intelligence/query — AI intelligence query ─────────────────────────
+router.post("/intelligence/query", async (req, res) => {
+  const { question } = req.body as { question?: string };
+  if (!question || typeof question !== "string" || question.trim().length < 3) {
+    res.status(400).json({ error: "question is required (min 3 characters)" });
+    return;
+  }
+
+  // Query-level cache: same question within 10 min returns instantly
+  const cacheKey = question.trim().toLowerCase();
+  const cached = getCachedQuery(cacheKey);
+  if (cached) {
+    req.log.info({ cacheKey }, "Intelligence query cache hit");
+    res.json(cached);
+    return;
+  }
+
+  // Ensure we have scan data (use cache if available)
+  let scan = scanCache?.data as any;
+  if (!scan || Date.now() >= (scanCache?.expiresAt ?? 0)) {
+    try {
+      const page1 = await cgFetch(
+        "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=7d"
+      );
+      await new Promise((r) => setTimeout(r, 300));
+      const page2 = await cgFetch(
+        "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=2&sparkline=false&price_change_percentage=7d"
+      );
+      const scored = [...(page1 || []), ...(page2 || [])].map(scoreAsset);
+      const topOpportunities = [...scored].sort((a, b) => b.opportunityScore - a.opportunityScore).slice(0, 8);
+      const momentumLeaders = [...scored].filter((a) => a.priceChange24h > 0 && a.momentumScore > 52).sort((a, b) => b.momentumScore - a.momentumScore).slice(0, 6);
+      const volumeBreakouts = [...scored].filter((a) => a.volumeScore > 40).sort((a, b) => b.volumeScore - a.volumeScore).slice(0, 6);
+      const highConvictionTrends = [...scored].filter((a) => a.priceChange24h > 0 && a.priceChange7d > 3 && a.trendScore > 58).sort((a, b) => b.trendScore - a.trendScore).slice(0, 6);
+      const bullishCount = scored.filter((a) => a.trendScore > 55).length;
+      const bearishCount = scored.filter((a) => a.trendScore < 45).length;
+      scan = {
+        topOpportunities, momentumLeaders, volumeBreakouts, highConvictionTrends,
+        summary: {
+          bullishCount, bearishCount, neutralCount: scored.length - bullishCount - bearishCount,
+          avgOpportunityScore: Math.round(scored.reduce((s, a) => s + a.opportunityScore, 0) / scored.length),
+          dominantTrend: bullishCount > bearishCount ? "bullish" : bearishCount > bullishCount ? "bearish" : "neutral",
+          totalScanned: scored.length,
+          topGainer: [...scored].sort((a, b) => b.priceChange24h - a.priceChange24h)[0]?.name ?? "",
+          topLoser: [...scored].sort((a, b) => a.priceChange24h - b.priceChange24h)[0]?.name ?? "",
+        },
+        scannedAt: new Date().toISOString(),
+      };
+      scanCache = { data: scan, expiresAt: Date.now() + SCAN_TTL_MS };
+    } catch (fetchErr) {
+      req.log.error({ fetchErr }, "Failed to fetch scan data for query");
+    }
+  }
+
+  if (!scan) {
+    res.status(503).json({ error: "Market scan data temporarily unavailable" });
+    return;
+  }
+
+  try {
+    const { mode, assets: mentionedAssets } = detectMode(question);
+    const intelligenceContext = buildIntelligenceContext(scan, mode, mentionedAssets);
+
+    const userPrompt = `${intelligenceContext}\n\n=== USER QUESTION ===\n${question.trim()}`;
+
+    const gemini = getGeminiClient();
+    // Try from best to most available; lite models are less likely to hit demand limits
+    const ATTEMPTS: { model: string; delay: number }[] = [
+      { model: "gemini-2.5-flash", delay: 0 },
+      { model: "gemini-2.5-flash-lite", delay: 800 },
+      { model: "gemini-2.0-flash-lite", delay: 0 },
+      { model: "gemini-flash-lite-latest", delay: 0 },
+    ];
+    let response: any = null;
+    let lastErr: unknown;
+    for (const { model, delay } of ATTEMPTS) {
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+      try {
+        response = await gemini.models.generateContent({
+          model,
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          config: {
+            systemInstruction: QUERY_SYSTEM_PROMPT,
+            maxOutputTokens: 4096,
+            responseMimeType: "application/json",
+          },
+        });
+        req.log.info({ model }, "Gemini query succeeded");
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        const isRetryable = err?.status === 503 || err?.status === 429 ||
+          err?.message?.includes("503") || err?.message?.includes("high demand") || err?.message?.includes("UNAVAILABLE");
+        req.log.warn({ model, status: err?.status }, "Gemini attempt failed, retrying");
+        if (!isRetryable) throw err;
+      }
+    }
+    if (!response) throw lastErr;
+
+    const rawText = response.text ?? "{}";
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = {};
+    }
+
+    // Attach the relevant scored assets for display
+    const all: ScoredAsset[] = [
+      ...(scan.topOpportunities ?? []),
+      ...(scan.momentumLeaders ?? []),
+      ...(scan.volumeBreakouts ?? []),
+      ...(scan.highConvictionTrends ?? []),
+    ];
+    const seen = new Set<string>();
+    const unique = all.filter((a) => { if (seen.has(a.id)) return false; seen.add(a.id); return true; });
+
+    let assetsForResponse: ScoredAsset[] = [];
+    if (mode === "comparison" || mode === "single_asset") {
+      assetsForResponse = unique.filter((a) =>
+        mentionedAssets.some(
+          (m) => a.symbol?.toLowerCase() === m || a.id?.toLowerCase().includes(m) || a.name?.toLowerCase().includes(m)
+        )
+      );
+    }
+    if (assetsForResponse.length === 0) {
+      assetsForResponse = scan.topOpportunities?.slice(0, 4) ?? [];
+    }
+
+    const responseBody = {
+      question: question.trim(),
+      mode: parsed.mode ?? mode,
+      conclusion: parsed.conclusion ?? "Analysis unavailable.",
+      reasoning: parsed.reasoning ?? "",
+      assets: assetsForResponse,
+      signals: parsed.signals ?? [],
+      risks: parsed.risks ?? [],
+      confidenceScore: parsed.confidenceScore ?? 0,
+      opportunityScore: parsed.opportunityScore ?? null,
+      trendScore: parsed.trendScore ?? null,
+      riskScore: parsed.riskScore ?? null,
+      marketContext: parsed.marketContext ?? null,
+      dataContext: parsed.dataContext ?? "Trendra market scan",
+    };
+    setCachedQuery(cacheKey, responseBody);
+    res.json(responseBody);
+  } catch (err) {
+    req.log.error({ err }, "Intelligence query error");
+    res.status(503).json({ error: "Intelligence engine temporarily unavailable" });
+  }
+});
 
 // Market scan must be registered BEFORE /:assetId to avoid capture
 router.get("/intelligence/market-scan", async (req, res) => {
