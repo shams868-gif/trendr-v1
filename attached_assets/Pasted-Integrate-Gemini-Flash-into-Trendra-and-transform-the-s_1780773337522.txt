@@ -1,0 +1,203 @@
+Integrate Gemini Flash into Trendra and transform the search bar into a true Market Intelligence Engine.
+
+IMPORTANT:
+
+Gemini is NOT the intelligence engine.
+
+Trendra is the intelligence engine.
+
+Gemini is only responsible for explaining and summarizing Trendra’s intelligence data.
+
+================================================
+
+SEARCH MODES
+
+The search bar must support two modes:
+
+1. Asset Search Mode
+
+Examples:
+
+BTC
+ETH
+SOL
+AVAX
+
+When a user enters a ticker, symbol, or asset name:
+
+* Navigate directly to the asset page
+* Display live market data
+* Display Trendra scores
+* Display intelligence report
+
+⸻
+
+2. AI Intelligence Mode
+
+Examples:
+
+What are the best opportunities today?
+
+Analyze AVAX
+
+Compare ETH vs SOL
+
+Which narratives are gaining momentum?
+
+Find low-risk opportunities under $1B market cap
+
+Which assets have unusual volume growth?
+
+What is the strongest trend right now?
+
+================================================
+
+TRANDRA INTELLIGENCE FIRST
+
+When a user asks a question:
+
+DO NOT send the question directly to Gemini.
+
+Instead:
+
+Step 1:
+
+Collect Trendra intelligence data.
+
+Use:
+
+* Opportunity Score
+* Trend Score
+* Risk Score
+* Volume Growth
+* Market Cap
+* Price Momentum
+* Market Activity
+* Radar Data
+* Watchlist Data
+* Any proprietary Trendra metrics
+
+Step 2:
+
+Build an intelligence context.
+
+Step 3:
+
+Send BOTH:
+
+* User Question
+* Trendra Intelligence Data
+
+to Gemini Flash.
+
+================================================
+
+GEMINI RULES
+
+Gemini must NEVER make recommendations using its own assumptions.
+
+Gemini must prioritize Trendra data.
+
+If Trendra data exists:
+
+Use Trendra data.
+
+If Trendra data is unavailable:
+
+Clearly state:
+
+“Insufficient Trendra intelligence data available.”
+
+Do not generate generic cryptocurrency advice.
+
+Do not generate generic market commentary.
+
+Every answer must be based on Trendra intelligence signals.
+
+================================================
+
+AI RESPONSE PAGE
+
+Create a dedicated intelligence report page.
+
+The page should feel like a hedge fund research terminal.
+
+Display:
+
+Question
+
+AI Conclusion
+
+Opportunity Score
+
+Trend Score
+
+Risk Score
+
+Confidence Score
+
+Supporting Signals
+
+Key Risks
+
+Market Intelligence Summary
+
+================================================
+
+EXPLAINABILITY
+
+Every answer must explain:
+
+Why this conclusion was reached.
+
+Which signals were used.
+
+Which scores influenced the answer.
+
+What data supports the analysis.
+
+================================================
+
+COMPARISON MODE
+
+If a user compares assets:
+
+Example:
+
+ETH vs SOL
+
+Display:
+
+* Trend Score Comparison
+* Risk Comparison
+* Opportunity Comparison
+* Volume Comparison
+* Final Intelligence Conclusion
+
+================================================
+
+DISCOVERY MODE
+
+Support questions such as:
+
+What are the best opportunities today?
+
+What narratives are growing?
+
+Which assets have unusual activity?
+
+Which assets show breakout potential?
+
+Use Trendra Radar and intelligence metrics whenever possible.
+
+================================================
+
+FINAL GOAL
+
+Trendra should feel like an AI-powered market intelligence terminal.
+
+Users should feel they are querying a proprietary intelligence system, not chatting with a generic AI assistant.
+
+Gemini is the analyst.
+
+Trendra is the intelligence engine.
