@@ -1,0 +1,167 @@
+AUDIT AND REDESIGN THE ENTIRE OPPORTUNITY DETECTION ENGINE.
+
+CURRENT PROBLEM
+
+The current radar rewards assets that have already pumped.
+
+This creates dangerous late-entry signals.
+
+Assets with large recent price increases, extreme momentum, or already-expanded trends are receiving the highest Opportunity Scores.
+
+This is incorrect.
+
+Trendra should not identify past winners.
+
+Trendra should identify future opportunities.
+
+================================================
+
+NEW INTELLIGENCE ARCHITECTURE
+
+Replace the current Opportunity Engine with an Early Opportunity Detection Engine.
+
+The purpose of Trendra is:
+
+“Discover opportunities before the crowd.”
+
+================================================
+
+CREATE 4 CORE SCORES
+
+1. OPPORTUNITY SCORE (0-100)
+
+Measures overall attractiveness.
+
+Factors:
+
+* Market activity
+* Trend quality
+* Volume quality
+* Liquidity
+* Risk-adjusted momentum
+
+================================================
+
+2. EARLY DISCOVERY SCORE (0-100)
+
+Measures how early the opportunity appears.
+
+Reward:
+
+* Volume increasing before price
+* Narrative growth before price
+* Accumulation behavior
+* Strength building below breakout
+
+Penalize:
+
+* Large recent pumps
+* Extended price moves
+* FOMO conditions
+
+This score is one of Trendra’s most important metrics.
+
+================================================
+
+3. LATE ENTRY RISK (0-100)
+
+Measures danger of entering after a move.
+
+Increase score when:
+
+* Price already pumped heavily
+* Momentum is overextended
+* Price far above support
+* Risk/reward deteriorates
+
+Display:
+
+LOW
+MEDIUM
+HIGH
+EXTREME
+
+================================================
+
+4. CONVICTION SCORE (0-100)
+
+Measures confidence in the setup.
+
+Factors:
+
+* Multiple aligned signals
+* Consistent trend behavior
+* Strong volume structure
+* Stable market conditions
+
+================================================
+
+CREATE NEW RADAR SECTIONS
+
+1. EARLY OPPORTUNITIES
+
+Assets showing early signs of strength before major expansion.
+
+2. ACCUMULATION CANDIDATES
+
+Assets with increasing activity but limited price movement.
+
+3. NARRATIVE BUILDERS
+
+Assets benefiting from growing sector interest.
+
+4. HIGH CONVICTION SETUPS
+
+Assets with strong multi-factor alignment.
+
+================================================
+
+REMOVE BAD LOGIC
+
+Do NOT rank assets simply because:
+
+* Price increased recently
+* Volume exploded recently
+* Momentum is already extreme
+
+These often represent late entries.
+
+================================================
+
+AI INTELLIGENCE REPORT
+
+When Gemini analyzes opportunities:
+
+Display:
+
+Opportunity Score
+
+Early Discovery Score
+
+Late Entry Risk
+
+Conviction Score
+
+Explain:
+
+* Why the asset was selected
+* Why it may still be early
+* What signals support the thesis
+* What risks exist
+* What conditions would invalidate the thesis
+
+================================================
+
+FINAL GOAL
+
+Trendra must not answer:
+
+“What pumped?”
+
+Trendra must answer:
+
+“What is likely building before a potential move?”
+
+The platform should prioritize early opportunity detection over trend chasing.
+
+This philosophy should be reflected throughout the entire radar and intelligence engine.
