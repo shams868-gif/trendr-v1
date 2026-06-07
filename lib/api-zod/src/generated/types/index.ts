@@ -25,6 +25,7 @@ export * from './marketScan';
 export * from './marketScanSummary';
 export * from './messageResponse';
 export * from './scoredAsset';
+export * from './scoredAssetLateEntryRiskLevel';
 export * from './searchAssetsParams';
 export * from './searchHistoryInput';
 export * from './searchHistoryItem';

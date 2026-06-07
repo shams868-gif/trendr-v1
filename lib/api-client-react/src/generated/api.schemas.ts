@@ -110,6 +110,16 @@ export interface ChartData {
   prices: number[][];
 }
 
+export type ScoredAssetLateEntryRiskLevel = typeof ScoredAssetLateEntryRiskLevel[keyof typeof ScoredAssetLateEntryRiskLevel];
+
+
+export const ScoredAssetLateEntryRiskLevel = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  EXTREME: 'EXTREME',
+} as const;
+
 export interface ScoredAsset {
   id: string;
   name: string;
@@ -117,15 +127,22 @@ export interface ScoredAsset {
   /** @nullable */
   image?: string | null;
   currentPrice: number;
+  priceChange1h: number;
   priceChange24h: number;
   priceChange7d: number;
+  priceChange30d: number;
+  athChangePercentage: number;
   marketCap: number;
   volume24h: number;
+  opportunityScore: number;
+  earlyDiscoveryScore: number;
+  lateEntryRisk: number;
+  lateEntryRiskLevel: ScoredAssetLateEntryRiskLevel;
+  convictionScore: number;
   trendScore: number;
   momentumScore: number;
   volumeScore: number;
   riskScore: number;
-  opportunityScore: number;
 }
 
 export interface MarketScanSummary {
@@ -133,6 +150,7 @@ export interface MarketScanSummary {
   bearishCount: number;
   neutralCount: number;
   avgOpportunityScore: number;
+  avgEarlyDiscoveryScore: number;
   dominantTrend: string;
   totalScanned: number;
   topGainer: string;
@@ -140,10 +158,10 @@ export interface MarketScanSummary {
 }
 
 export interface MarketScan {
-  topOpportunities: ScoredAsset[];
-  momentumLeaders: ScoredAsset[];
-  volumeBreakouts: ScoredAsset[];
-  highConvictionTrends: ScoredAsset[];
+  earlyOpportunities: ScoredAsset[];
+  accumulationCandidates: ScoredAsset[];
+  narrativeBuilders: ScoredAsset[];
+  highConvictionSetups: ScoredAsset[];
   summary: MarketScanSummary;
   scannedAt: string;
 }
@@ -171,9 +189,21 @@ export interface IntelligenceQueryResponse {
   assets: ScoredAsset[];
   signals: IntelligenceQuerySignal[];
   risks: IntelligenceQueryRisk[];
+  /** @nullable */
+  whyEarly?: string | null;
+  /** @nullable */
+  invalidation?: string | null;
   confidenceScore: number;
   /** @nullable */
   opportunityScore?: number | null;
+  /** @nullable */
+  earlyDiscoveryScore?: number | null;
+  /** @nullable */
+  convictionScore?: number | null;
+  /** @nullable */
+  lateEntryRisk?: number | null;
+  /** @nullable */
+  lateEntryRiskLevel?: string | null;
   /** @nullable */
   trendScore?: number | null;
   /** @nullable */

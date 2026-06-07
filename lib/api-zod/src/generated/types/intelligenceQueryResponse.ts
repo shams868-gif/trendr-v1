@@ -17,9 +17,21 @@ export interface IntelligenceQueryResponse {
   assets: ScoredAsset[];
   signals: IntelligenceQuerySignal[];
   risks: IntelligenceQueryRisk[];
+  /** @nullable */
+  whyEarly?: string | null;
+  /** @nullable */
+  invalidation?: string | null;
   confidenceScore: number;
   /** @nullable */
   opportunityScore?: number | null;
+  /** @nullable */
+  earlyDiscoveryScore?: number | null;
+  /** @nullable */
+  convictionScore?: number | null;
+  /** @nullable */
+  lateEntryRisk?: number | null;
+  /** @nullable */
+  lateEntryRiskLevel?: string | null;
   /** @nullable */
   trendScore?: number | null;
   /** @nullable */

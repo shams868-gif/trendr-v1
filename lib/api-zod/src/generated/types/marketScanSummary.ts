@@ -11,6 +11,7 @@ export interface MarketScanSummary {
   bearishCount: number;
   neutralCount: number;
   avgOpportunityScore: number;
+  avgEarlyDiscoveryScore: number;
   dominantTrend: string;
   totalScanned: number;
   topGainer: string;

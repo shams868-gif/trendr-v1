@@ -38,15 +38,22 @@ interface ScoredAsset {
   symbol: string;
   image: string | null;
   currentPrice: number;
+  priceChange1h: number;
   priceChange24h: number;
   priceChange7d: number;
+  priceChange30d: number;
+  athChangePercentage: number;
   marketCap: number;
   volume24h: number;
+  opportunityScore: number;
+  earlyDiscoveryScore: number;
+  lateEntryRisk: number;
+  lateEntryRiskLevel: string;
+  convictionScore: number;
   trendScore: number;
   momentumScore: number;
   volumeScore: number;
   riskScore: number;
-  opportunityScore: number;
 }
 
 interface IntelReport {
@@ -57,8 +64,14 @@ interface IntelReport {
   assets: ScoredAsset[];
   signals: Signal[];
   risks: Risk[];
+  whyEarly: string | null;
+  invalidation: string | null;
   confidenceScore: number;
   opportunityScore: number | null;
+  earlyDiscoveryScore: number | null;
+  convictionScore: number | null;
+  lateEntryRisk: number | null;
+  lateEntryRiskLevel: string | null;
   trendScore: number | null;
   riskScore: number | null;
   marketContext: string | null;
@@ -82,6 +95,22 @@ function weightColor(weight: string) {
   if (weight === "high") return "text-primary border-primary/40 bg-primary/10";
   if (weight === "medium") return "text-accent border-accent/40 bg-accent/10";
   return "text-muted-foreground border-white/10 bg-white/5";
+}
+
+const LATE_RISK_STYLES: Record<string, string> = {
+  LOW: "border-emerald-400/40 text-emerald-400 bg-emerald-400/10",
+  MEDIUM: "border-amber-400/40 text-amber-400 bg-amber-400/10",
+  HIGH: "border-orange-500/40 text-orange-400 bg-orange-500/10",
+  EXTREME: "border-destructive/50 text-destructive bg-destructive/10",
+};
+
+function LateRiskBadge({ level, score }: { level: string; score?: number | null }) {
+  const style = LATE_RISK_STYLES[level] ?? LATE_RISK_STYLES.MEDIUM;
+  return (
+    <span className={`inline-flex items-center gap-1 font-mono text-[8px] uppercase tracking-widest border rounded px-1.5 py-0.5 ${style}`}>
+      Late {level}{score != null ? ` · ${score}` : ""}
+    </span>
+  );
 }
 
 // ─── Score ring ───────────────────────────────────────────────────────────────
@@ -148,16 +177,23 @@ function AssetCard({ asset }: { asset: ScoredAsset }) {
         </div>
       </div>
       <div className="space-y-1.5 mb-3">
-        <MiniBar label="Trend" value={asset.trendScore} color="bg-primary" />
-        <MiniBar label="Momentum" value={asset.momentumScore} color="bg-amber-400" />
+        <MiniBar label="Early Disc" value={asset.earlyDiscoveryScore} color="bg-primary" />
+        <MiniBar label="Conviction" value={asset.convictionScore} color="bg-emerald-400" />
         <MiniBar label="Volume" value={asset.volumeScore} color="bg-blue-400" />
-        <MiniBar label="Risk" value={asset.riskScore} color={asset.riskScore > 60 ? "bg-destructive" : asset.riskScore > 35 ? "bg-amber-400" : "bg-emerald-400"} />
+        <MiniBar
+          label="Late Risk"
+          value={asset.lateEntryRisk}
+          color={asset.lateEntryRisk > 60 ? "bg-destructive" : asset.lateEntryRisk > 35 ? "bg-amber-400" : "bg-emerald-400"}
+        />
       </div>
-      <div className="flex items-center justify-between border border-white/5 rounded px-2 py-1">
+      <div className="flex items-center justify-between border border-white/5 rounded px-2 py-1 mb-2">
         <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-widest">Opportunity</span>
         <span className={`font-mono text-sm font-black ${asset.opportunityScore >= 70 ? "text-primary" : asset.opportunityScore >= 50 ? "text-accent" : "text-muted-foreground"}`}>
           {asset.opportunityScore}
         </span>
+      </div>
+      <div className="flex">
+        <LateRiskBadge level={asset.lateEntryRiskLevel} score={asset.lateEntryRisk} />
       </div>
       <ChevronRight className="absolute bottom-3 right-3 w-3 h-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
     </Link>
@@ -360,24 +396,32 @@ export default function IntelReportPage() {
         {report && !loading && (
           <div className="space-y-6">
             {/* ── Score row ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {report.opportunityScore !== null && (
                 <div className="bg-card border border-primary/20 rounded-lg p-5 flex flex-col items-center justify-center gap-2">
                   <ScoreRing score={report.opportunityScore} label="Opportunity" size={80} />
                 </div>
               )}
-              {report.trendScore !== null && (
+              {report.earlyDiscoveryScore !== null && (
                 <div className="bg-card border border-white/5 rounded-lg p-5 flex flex-col items-center justify-center gap-2">
-                  <ScoreRing score={report.trendScore} label="Trend" size={80} />
+                  <ScoreRing score={report.earlyDiscoveryScore} label="Early Disc" size={80} />
                 </div>
               )}
-              {report.riskScore !== null && (
+              {report.convictionScore !== null && (
                 <div className="bg-card border border-white/5 rounded-lg p-5 flex flex-col items-center justify-center gap-2">
-                  <ScoreRing score={report.riskScore} label="Risk" size={80} />
+                  <ScoreRing score={report.convictionScore} label="Conviction" size={80} />
                 </div>
               )}
-              {(report.opportunityScore === null && report.trendScore === null && report.riskScore === null) && (
-                <div className="sm:col-span-3 bg-card border border-white/5 rounded-lg p-5 flex items-center justify-center gap-4">
+              {report.lateEntryRisk !== null && (
+                <div className="bg-card border border-white/5 rounded-lg p-5 flex flex-col items-center justify-center gap-2">
+                  <ScoreRing score={report.lateEntryRisk} label="Late Entry Risk" size={80} />
+                  {report.lateEntryRiskLevel && (
+                    <LateRiskBadge level={report.lateEntryRiskLevel} />
+                  )}
+                </div>
+              )}
+              {(report.opportunityScore === null && report.earlyDiscoveryScore === null && report.convictionScore === null && report.lateEntryRisk === null) && (
+                <div className="col-span-2 sm:col-span-4 bg-card border border-white/5 rounded-lg p-5 flex items-center justify-center gap-4">
                   <ScoreRing score={report.confidenceScore} label="Confidence" size={80} />
                   <div>
                     <div className="font-mono text-[9px] text-muted-foreground uppercase tracking-widest mb-1">Analysis Confidence</div>
@@ -411,6 +455,32 @@ export default function IntelReportPage() {
                 <p className="text-sm leading-relaxed text-muted-foreground">{report.reasoning}</p>
               </div>
             </div>
+
+            {/* ── Why still early ── */}
+            {report.whyEarly && (
+              <div className="bg-card border border-primary/20 rounded-lg overflow-hidden">
+                <div className="px-5 py-3 border-b border-white/5 flex items-center gap-2 bg-primary/5">
+                  <Target className="w-3.5 h-3.5 text-primary" />
+                  <span className="font-mono text-[10px] text-primary uppercase tracking-widest">Why It's Still Early</span>
+                </div>
+                <div className="p-5">
+                  <p className="text-sm leading-relaxed text-foreground">{report.whyEarly}</p>
+                </div>
+              </div>
+            )}
+
+            {/* ── Invalidation conditions ── */}
+            {report.invalidation && (
+              <div className="bg-card border border-destructive/20 rounded-lg overflow-hidden">
+                <div className="px-5 py-3 border-b border-white/5 flex items-center gap-2 bg-destructive/5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-destructive" />
+                  <span className="font-mono text-[10px] text-destructive uppercase tracking-widest">Invalidation — When This Thesis Breaks</span>
+                </div>
+                <div className="p-5">
+                  <p className="text-sm leading-relaxed text-muted-foreground">{report.invalidation}</p>
+                </div>
+              </div>
+            )}
 
             {/* ── Signals + Risks ── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -9,10 +9,10 @@ import type { MarketScanSummary } from './marketScanSummary';
 import type { ScoredAsset } from './scoredAsset';
 
 export interface MarketScan {
-  topOpportunities: ScoredAsset[];
-  momentumLeaders: ScoredAsset[];
-  volumeBreakouts: ScoredAsset[];
-  highConvictionTrends: ScoredAsset[];
+  earlyOpportunities: ScoredAsset[];
+  accumulationCandidates: ScoredAsset[];
+  narrativeBuilders: ScoredAsset[];
+  highConvictionSetups: ScoredAsset[];
   summary: MarketScanSummary;
   scannedAt: string;
 }

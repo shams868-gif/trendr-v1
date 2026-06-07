@@ -5,6 +5,7 @@
  * Trendra Market Intelligence Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { ScoredAssetLateEntryRiskLevel } from './scoredAssetLateEntryRiskLevel';
 
 export interface ScoredAsset {
   id: string;
@@ -13,13 +14,20 @@ export interface ScoredAsset {
   /** @nullable */
   image?: string | null;
   currentPrice: number;
+  priceChange1h: number;
   priceChange24h: number;
   priceChange7d: number;
+  priceChange30d: number;
+  athChangePercentage: number;
   marketCap: number;
   volume24h: number;
+  opportunityScore: number;
+  earlyDiscoveryScore: number;
+  lateEntryRisk: number;
+  lateEntryRiskLevel: ScoredAssetLateEntryRiskLevel;
+  convictionScore: number;
   trendScore: number;
   momentumScore: number;
   volumeScore: number;
   riskScore: number;
-  opportunityScore: number;
 }

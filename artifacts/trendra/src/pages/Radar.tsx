@@ -42,7 +42,12 @@ function fmtMcap(mc: number) {
   return `$${mc.toLocaleString()}`;
 }
 
-type Section = "opportunities" | "momentum" | "volume" | "trends";
+type Section = "early" | "accumulation" | "narrative" | "conviction";
+
+// % below all-time high (room to run). athChangePercentage is <= 0.
+function roomToAth(athChangePercentage: number) {
+  return Math.abs(Math.min(athChangePercentage ?? 0, 0));
+}
 
 // ─── Score ring ───────────────────────────────────────────────────────────────
 function ScoreRing({ score, size = 52 }: { score: number; size?: number }) {
@@ -114,18 +119,37 @@ function SignalBadge({ label, variant }: { label: string; variant: "bullish" | "
   );
 }
 
+// ─── Late Entry Risk badge ────────────────────────────────────────────────────
+const LATE_RISK_STYLES: Record<string, string> = {
+  LOW: "border-emerald-400/40 text-emerald-400 bg-emerald-400/10",
+  MEDIUM: "border-amber-400/40 text-amber-400 bg-amber-400/10",
+  HIGH: "border-orange-500/40 text-orange-400 bg-orange-500/10",
+  EXTREME: "border-destructive/50 text-destructive bg-destructive/10",
+};
+
+function LateRiskBadge({ level, score }: { level: string; score: number }) {
+  const style = LATE_RISK_STYLES[level] ?? LATE_RISK_STYLES.MEDIUM;
+  return (
+    <span className={`inline-flex items-center gap-1 font-mono text-[8px] uppercase tracking-widest border rounded px-1.5 py-0.5 ${style}`}>
+      Late {level} · {score}
+    </span>
+  );
+}
+
 // ─── Opportunity Card (full-detail) ───────────────────────────────────────────
 function OpportunityCard({ asset, rank }: { asset: ScoredAsset; rank: number }) {
   const isPositive = asset.priceChange24h >= 0;
   const turnover = asset.marketCap > 0 ? (asset.volume24h / asset.marketCap) * 100 : 0;
 
+  const room = roomToAth(asset.athChangePercentage);
+  const isLate = asset.lateEntryRiskLevel === "HIGH" || asset.lateEntryRiskLevel === "EXTREME";
+
   const signals: { label: string; variant: "bullish" | "breakout" | "volume" | "trend" | "risk" }[] = [];
-  if (asset.priceChange24h > 5) signals.push({ label: "Strong 24h", variant: "bullish" });
-  if (asset.priceChange7d > 8) signals.push({ label: "7d Trend", variant: "trend" });
-  if (turnover > 10) signals.push({ label: "Vol Breakout", variant: "volume" });
-  if (asset.momentumScore > 70) signals.push({ label: "Accelerating", variant: "breakout" });
-  if (asset.riskScore < 30) signals.push({ label: "Low Risk", variant: "trend" });
-  if (asset.riskScore > 65) signals.push({ label: "High Risk", variant: "risk" });
+  if (asset.earlyDiscoveryScore >= 65) signals.push({ label: "Still Early", variant: "bullish" });
+  if (asset.convictionScore >= 65) signals.push({ label: "High Conviction", variant: "trend" });
+  if (asset.volumeScore > 55 && asset.priceChange24h < 5) signals.push({ label: "Accumulating", variant: "volume" });
+  if (room > 60) signals.push({ label: "Room to ATH", variant: "breakout" });
+  if (isLate) signals.push({ label: "Already Moved", variant: "risk" });
 
   return (
     <Link
@@ -179,31 +203,34 @@ function OpportunityCard({ asset, rank }: { asset: ScoredAsset; rank: number }) 
         </div>
       </div>
 
-      {/* Score bars */}
+      {/* Score bars — early-opportunity signals */}
       <div className="space-y-1.5 mb-3">
-        <MiniBar label="Trend" value={asset.trendScore} color="bg-primary" />
-        <MiniBar label="Momentum" value={asset.momentumScore} color="bg-amber-400" />
+        <MiniBar label="Early Disc" value={asset.earlyDiscoveryScore} color="bg-primary" />
+        <MiniBar label="Conviction" value={asset.convictionScore} color="bg-emerald-400" />
         <MiniBar label="Volume" value={asset.volumeScore} color="bg-blue-400" />
-        <MiniBar label="Risk" value={asset.riskScore} color={asset.riskScore > 60 ? "bg-destructive" : asset.riskScore > 35 ? "bg-amber-400" : "bg-emerald-400"} />
+        <MiniBar
+          label="Late Risk"
+          value={asset.lateEntryRisk}
+          color={asset.lateEntryRisk > 60 ? "bg-destructive" : asset.lateEntryRisk > 35 ? "bg-amber-400" : "bg-emerald-400"}
+        />
       </div>
 
       {/* Market stats */}
       <div className="flex gap-3 text-[9px] font-mono text-muted-foreground mb-3">
         <span>MCap {fmtMcap(asset.marketCap)}</span>
         <span className="text-white/10">·</span>
-        <span>Vol {fmtVol(asset.volume24h)}</span>
-        <span className="text-white/10">·</span>
         <span>T/O {turnover.toFixed(1)}%</span>
+        <span className="text-white/10">·</span>
+        <span>{room.toFixed(0)}% below ATH</span>
       </div>
 
-      {/* Signal badges */}
-      {signals.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {signals.slice(0, 3).map((s) => (
-            <SignalBadge key={s.label} label={s.label} variant={s.variant} />
-          ))}
-        </div>
-      )}
+      {/* Signal badges + late entry risk */}
+      <div className="flex flex-wrap gap-1">
+        <LateRiskBadge level={asset.lateEntryRiskLevel} score={asset.lateEntryRisk} />
+        {signals.slice(0, 2).map((s) => (
+          <SignalBadge key={s.label} label={s.label} variant={s.variant} />
+        ))}
+      </div>
 
       <ChevronRight className="absolute bottom-4 right-4 w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 group-hover:text-primary transition-all" />
     </Link>
@@ -260,14 +287,18 @@ function ExpandedRow({
 
       {/* Score bars — compact */}
       <div className="flex-1 hidden md:block space-y-1 min-w-0 max-w-48">
-        <MiniBar label="Trend" value={asset.trendScore} color="bg-primary" />
-        <MiniBar label="Momentum" value={asset.momentumScore} color="bg-amber-400" />
+        <MiniBar label="Early Disc" value={asset.earlyDiscoveryScore} color="bg-primary" />
+        <MiniBar
+          label="Late Risk"
+          value={asset.lateEntryRisk}
+          color={asset.lateEntryRisk > 60 ? "bg-destructive" : asset.lateEntryRisk > 35 ? "bg-amber-400" : "bg-emerald-400"}
+        />
       </div>
 
       {/* Extra context */}
       <div className="w-24 shrink-0 hidden lg:block text-right">
-        <div className="font-mono text-[9px] text-muted-foreground">Vol/MCap</div>
-        <div className="font-mono text-[10px]">{turnover.toFixed(1)}%</div>
+        <div className="font-mono text-[9px] text-muted-foreground">Below ATH</div>
+        <div className="font-mono text-[10px]">{roomToAth(asset.athChangePercentage).toFixed(0)}%</div>
       </div>
 
       {/* Highlight score */}
@@ -353,7 +384,7 @@ function Tab({
 
 // ─── Main Radar page ──────────────────────────────────────────────────────────
 export default function RadarPage() {
-  const [section, setSection] = useState<Section>("opportunities");
+  const [section, setSection] = useState<Section>("early");
   const queryClient = useQueryClient();
 
   const {
@@ -390,7 +421,7 @@ export default function RadarPage() {
                 Trendra Radar
               </h1>
               <p className="font-mono text-[10px] text-muted-foreground tracking-widest uppercase mt-0.5">
-                Opportunity Discovery Engine · {scan?.summary.totalScanned ?? "200"} assets scored
+                Early Opportunity Detection · {scan?.summary.totalScanned ?? "200"} assets scored
               </p>
             </div>
           </div>
@@ -439,36 +470,36 @@ export default function RadarPage() {
         {/* Tabs */}
         <div className="container mx-auto px-4 max-w-7xl flex gap-0 overflow-x-auto">
           <Tab
-            active={section === "opportunities"}
+            active={section === "early"}
             icon={Target}
-            label="Emerging Opportunities"
-            count={scan?.topOpportunities.length}
+            label="Early Opportunities"
+            count={scan?.earlyOpportunities.length}
             color="text-primary"
-            onClick={() => setSection("opportunities")}
+            onClick={() => setSection("early")}
           />
           <Tab
-            active={section === "momentum"}
-            icon={Zap}
-            label="Momentum Leaders"
-            count={scan?.momentumLeaders.length}
-            color="text-amber-400"
-            onClick={() => setSection("momentum")}
-          />
-          <Tab
-            active={section === "volume"}
+            active={section === "accumulation"}
             icon={BarChart2}
-            label="Volume Breakouts"
-            count={scan?.volumeBreakouts.length}
+            label="Accumulation Candidates"
+            count={scan?.accumulationCandidates.length}
             color="text-blue-400"
-            onClick={() => setSection("volume")}
+            onClick={() => setSection("accumulation")}
           />
           <Tab
-            active={section === "trends"}
+            active={section === "narrative"}
+            icon={Zap}
+            label="Narrative Builders"
+            count={scan?.narrativeBuilders.length}
+            color="text-amber-400"
+            onClick={() => setSection("narrative")}
+          />
+          <Tab
+            active={section === "conviction"}
             icon={TrendingUp}
-            label="High Conviction"
-            count={scan?.highConvictionTrends.length}
+            label="High Conviction Setups"
+            count={scan?.highConvictionSetups.length}
             color="text-emerald-400"
-            onClick={() => setSection("trends")}
+            onClick={() => setSection("conviction")}
           />
         </div>
       </div>
@@ -479,28 +510,28 @@ export default function RadarPage() {
           {/* ── Main content ── */}
           <div className="xl:col-span-3">
 
-            {/* ── Emerging Opportunities ── */}
-            {section === "opportunities" && (
+            {/* ── Early Opportunities ── */}
+            {section === "early" && (
               <section>
                 <div className="flex items-start gap-3 mb-6">
                   <Target className="w-5 h-5 text-primary mt-0.5 shrink-0" />
                   <div>
                     <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-primary">
-                      Emerging Opportunities
+                      Early Opportunities
                     </h2>
                     <p className="font-mono text-[10px] text-muted-foreground mt-0.5">
-                      Highest composite score across trend, momentum, volume, and safety — ranked by Opportunity Score
+                      Highest Opportunity Score — assets still early in their cycle, with room left before the move. Late-entry plays are penalized, not rewarded.
                     </p>
                   </div>
                 </div>
 
                 {isLoading || !scan ? (
                   <GridSkeleton count={8} />
-                ) : scan.topOpportunities.length === 0 ? (
-                  <EmptySection label="No strong opportunities detected — check back after the next scan" />
+                ) : scan.earlyOpportunities.length === 0 ? (
+                  <EmptySection label="No early opportunities detected — check back after the next scan" />
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3 gap-4">
-                    {scan.topOpportunities.map((asset, i) => (
+                    {scan.earlyOpportunities.map((asset, i) => (
                       <OpportunityCard key={asset.id} asset={asset} rank={i + 1} />
                     ))}
                   </div>
@@ -508,167 +539,135 @@ export default function RadarPage() {
               </section>
             )}
 
-            {/* ── Momentum Leaders ── */}
-            {section === "momentum" && (
-              <section>
-                <div className="flex items-start gap-3 mb-6">
-                  <Zap className="w-5 h-5 text-amber-400 mt-0.5 shrink-0" />
-                  <div>
-                    <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-amber-400">
-                      Momentum Leaders
-                    </h2>
-                    <p className="font-mono text-[10px] text-muted-foreground mt-0.5">
-                      Assets where today's move is outpacing their 7-day average — acceleration, not just price
-                    </p>
-                  </div>
-                </div>
-
-                {isLoading || !scan ? (
-                  <ListSkeleton count={6} />
-                ) : scan.momentumLeaders.length === 0 ? (
-                  <EmptySection label="No momentum signals detected — market is consolidating" />
-                ) : (
-                  <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                    <div className="px-5 py-3 border-b border-white/5 bg-black/40 grid grid-cols-[1rem_2rem_8rem_1fr_6rem_5rem_2.5rem_2.5rem] gap-4 font-mono text-[8px] text-muted-foreground uppercase tracking-widest hidden lg:grid">
-                      <span>#</span>
-                      <span></span>
-                      <span>Asset</span>
-                      <span className="hidden sm:block">Scores</span>
-                      <span className="text-right hidden lg:block">Vol/MCap</span>
-                      <span className="text-right">Momentum</span>
-                      <span className="text-right">Opp</span>
-                      <span></span>
-                    </div>
-                    {scan.momentumLeaders.map((asset, i) => (
-                      <ExpandedRow
-                        key={asset.id}
-                        asset={asset}
-                        rank={i + 1}
-                        highlightScore={asset.momentumScore}
-                        highlightLabel="Momentum"
-                        highlightColor="text-amber-400"
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {/* Momentum explainer */}
-                {scan && scan.momentumLeaders.length > 0 && (
-                  <div className="mt-4 p-4 bg-amber-400/5 border border-amber-400/10 rounded-lg">
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      <span className="text-amber-400 font-bold">Momentum Score</span> measures acceleration: how today's price change compares to the 7-day daily average.
-                      A score of 70+ means the asset is moving significantly faster today than its recent baseline — a potential early entry signal.
-                    </p>
-                  </div>
-                )}
-              </section>
-            )}
-
-            {/* ── Volume Breakouts ── */}
-            {section === "volume" && (
+            {/* ── Accumulation Candidates ── */}
+            {section === "accumulation" && (
               <section>
                 <div className="flex items-start gap-3 mb-6">
                   <BarChart2 className="w-5 h-5 text-blue-400 mt-0.5 shrink-0" />
                   <div>
                     <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-blue-400">
-                      Volume Breakouts
+                      Accumulation Candidates
                     </h2>
                     <p className="font-mono text-[10px] text-muted-foreground mt-0.5">
-                      Unusual volume relative to market cap — potential accumulation, distribution, or breakout event
+                      Rising volume while price stays quiet — structural footprint of accumulation before a move, not after one
                     </p>
                   </div>
                 </div>
 
                 {isLoading || !scan ? (
                   <ListSkeleton count={6} />
-                ) : scan.volumeBreakouts.length === 0 ? (
-                  <EmptySection label="No volume breakouts detected" />
+                ) : scan.accumulationCandidates.length === 0 ? (
+                  <EmptySection label="No accumulation footprints detected — market is quiet" />
                 ) : (
                   <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                    <div className="px-5 py-3 border-b border-white/5 bg-black/40 grid grid-cols-[1rem_2rem_8rem_1fr_6rem_5rem_2.5rem_2.5rem] gap-4 font-mono text-[8px] text-muted-foreground uppercase tracking-widest hidden lg:grid">
-                      <span>#</span>
-                      <span></span>
-                      <span>Asset</span>
-                      <span className="hidden sm:block">Scores</span>
-                      <span className="text-right hidden lg:block">Vol/MCap</span>
-                      <span className="text-right">Volume</span>
-                      <span className="text-right">Opp</span>
-                      <span></span>
-                    </div>
-                    {scan.volumeBreakouts.map((asset, i) => (
+                    {scan.accumulationCandidates.map((asset, i) => (
                       <ExpandedRow
                         key={asset.id}
                         asset={asset}
                         rank={i + 1}
-                        highlightScore={asset.volumeScore}
-                        highlightLabel="Volume"
+                        highlightScore={asset.earlyDiscoveryScore}
+                        highlightLabel="Early Disc"
                         highlightColor="text-blue-400"
                       />
                     ))}
                   </div>
                 )}
 
-                {scan && scan.volumeBreakouts.length > 0 && (
+                {scan && scan.accumulationCandidates.length > 0 && (
                   <div className="mt-4 p-4 bg-blue-400/5 border border-blue-400/10 rounded-lg">
                     <p className="font-mono text-[10px] text-muted-foreground">
-                      <span className="text-blue-400 font-bold">Volume Score</span> is the ratio of 24h trading volume to market cap (turnover rate).
-                      A rate above 10% signals intense activity — historically associated with breakouts, news events, or large-player accumulation.
-                      Normal baseline is ~3–5%.
+                      <span className="text-blue-400 font-bold">Accumulation</span> looks for elevated turnover (Vol / MCap) while 24h price stays subdued —
+                      a structural proxy for quiet positioning. This is derived from price &amp; volume, not real on-chain or social flow data.
                     </p>
                   </div>
                 )}
               </section>
             )}
 
-            {/* ── High Conviction Trends ── */}
-            {section === "trends" && (
+            {/* ── Narrative Builders ── */}
+            {section === "narrative" && (
               <section>
                 <div className="flex items-start gap-3 mb-6">
-                  <TrendingUp className="w-5 h-5 text-emerald-400 mt-0.5 shrink-0" />
+                  <Zap className="w-5 h-5 text-amber-400 mt-0.5 shrink-0" />
                   <div>
-                    <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-emerald-400">
-                      High Conviction Trends
+                    <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-amber-400">
+                      Narrative Builders
                     </h2>
                     <p className="font-mono text-[10px] text-muted-foreground mt-0.5">
-                      Assets trending strongly across both 24h and 7d windows — sustained, not just a spike
+                      Steady multi-day strength well below all-time highs — a story building before it becomes consensus
                     </p>
                   </div>
                 </div>
 
                 {isLoading || !scan ? (
                   <ListSkeleton count={6} />
-                ) : scan.highConvictionTrends.length === 0 ? (
-                  <EmptySection label="No high conviction trends detected — market lacks sustained directional bias" />
+                ) : scan.narrativeBuilders.length === 0 ? (
+                  <EmptySection label="No narrative builders detected — no quiet uptrends forming" />
                 ) : (
                   <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                    <div className="px-5 py-3 border-b border-white/5 bg-black/40 grid grid-cols-[1rem_2rem_8rem_1fr_6rem_5rem_2.5rem_2.5rem] gap-4 font-mono text-[8px] text-muted-foreground uppercase tracking-widest hidden lg:grid">
-                      <span>#</span>
-                      <span></span>
-                      <span>Asset</span>
-                      <span className="hidden sm:block">Scores</span>
-                      <span className="text-right hidden lg:block">Vol/MCap</span>
-                      <span className="text-right">Trend</span>
-                      <span className="text-right">Opp</span>
-                      <span></span>
-                    </div>
-                    {scan.highConvictionTrends.map((asset, i) => (
+                    {scan.narrativeBuilders.map((asset, i) => (
                       <ExpandedRow
                         key={asset.id}
                         asset={asset}
                         rank={i + 1}
-                        highlightScore={asset.trendScore}
-                        highlightLabel="Trend"
+                        highlightScore={asset.earlyDiscoveryScore}
+                        highlightLabel="Early Disc"
+                        highlightColor="text-amber-400"
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {scan && scan.narrativeBuilders.length > 0 && (
+                  <div className="mt-4 p-4 bg-amber-400/5 border border-amber-400/10 rounded-lg">
+                    <p className="font-mono text-[10px] text-muted-foreground">
+                      <span className="text-amber-400 font-bold">Narrative Builders</span> combine sustained 7d/30d strength with meaningful distance below ATH.
+                      Note: this is a price-structure proxy — Trendra has no live social or news feed, so "narrative" here means an emerging price story, not measured hype.
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ── High Conviction Setups ── */}
+            {section === "conviction" && (
+              <section>
+                <div className="flex items-start gap-3 mb-6">
+                  <TrendingUp className="w-5 h-5 text-emerald-400 mt-0.5 shrink-0" />
+                  <div>
+                    <h2 className="font-mono text-sm font-bold uppercase tracking-widest text-emerald-400">
+                      High Conviction Setups
+                    </h2>
+                    <p className="font-mono text-[10px] text-muted-foreground mt-0.5">
+                      Multiple signals aligning at once — strong Early Discovery and Conviction with Late Entry Risk still contained
+                    </p>
+                  </div>
+                </div>
+
+                {isLoading || !scan ? (
+                  <ListSkeleton count={6} />
+                ) : scan.highConvictionSetups.length === 0 ? (
+                  <EmptySection label="No high conviction setups — signals are not aligning right now" />
+                ) : (
+                  <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
+                    {scan.highConvictionSetups.map((asset, i) => (
+                      <ExpandedRow
+                        key={asset.id}
+                        asset={asset}
+                        rank={i + 1}
+                        highlightScore={asset.convictionScore}
+                        highlightLabel="Conviction"
                         highlightColor="text-emerald-400"
                       />
                     ))}
                   </div>
                 )}
 
-                {scan && scan.highConvictionTrends.length > 0 && (
+                {scan && scan.highConvictionSetups.length > 0 && (
                   <div className="mt-4 p-4 bg-emerald-400/5 border border-emerald-400/10 rounded-lg">
                     <p className="font-mono text-[10px] text-muted-foreground">
-                      <span className="text-emerald-400 font-bold">High Conviction</span> requires 24h change {'>'} 0%, 7d change {'>'} 3%, and Trend Score {'>'} 58.
-                      These assets show sustained directional bias — not just a single-day spike. Higher conviction = more reliable signal.
+                      <span className="text-emerald-400 font-bold">Conviction</span> measures how many independent signals agree — Early Discovery, accumulation, and trend structure —
+                      while Late Entry Risk stays contained. More agreement, less chase = a higher-conviction setup.
                     </p>
                   </div>
                 )}
@@ -721,6 +720,14 @@ export default function RadarPage() {
                     }`}>{scan.summary.avgOpportunityScore}</span>
                   </div>
 
+                  {/* Avg early discovery */}
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-widest">Avg Early Discovery</span>
+                    <span className={`font-mono text-base font-black ${
+                      scan.summary.avgEarlyDiscoveryScore > 55 ? "text-blue-400" : scan.summary.avgEarlyDiscoveryScore > 45 ? "text-accent" : "text-muted-foreground"
+                    }`}>{scan.summary.avgEarlyDiscoveryScore}</span>
+                  </div>
+
                   {/* Top mover */}
                   <div className="pt-2 border-t border-white/5 space-y-2">
                     <div className="flex items-center justify-between">
@@ -746,33 +753,33 @@ export default function RadarPage() {
                 {[
                   {
                     name: "Opportunity Score",
-                    desc: "35% Trend + 30% Momentum + 20% Volume + 15% Safety",
+                    desc: "Early Discovery + Conviction, penalized by Late Entry Risk — rewards being early, not chasing",
                     color: "text-primary",
                     dot: "bg-primary",
                   },
                   {
-                    name: "Trend Score",
-                    desc: "24h price weighted + 7d directional bias",
-                    color: "text-primary/70",
-                    dot: "bg-primary/70",
-                  },
-                  {
-                    name: "Momentum Score",
-                    desc: "Today vs 7-day daily average — is it accelerating?",
-                    color: "text-amber-400",
-                    dot: "bg-amber-400",
-                  },
-                  {
-                    name: "Volume Score",
-                    desc: "Turnover rate (Vol / MCap) — 10%+ = breakout",
+                    name: "Early Discovery",
+                    desc: "Room below ATH + quiet-but-rising volume — how early in the cycle the asset still is",
                     color: "text-blue-400",
                     dot: "bg-blue-400",
                   },
                   {
-                    name: "Risk Score",
-                    desc: "Volatility + market cap tier — lower is safer",
+                    name: "Conviction",
+                    desc: "How many independent signals agree (discovery, accumulation, trend structure)",
+                    color: "text-emerald-400",
+                    dot: "bg-emerald-400",
+                  },
+                  {
+                    name: "Late Entry Risk",
+                    desc: "How much the move already happened — LOW / MEDIUM / HIGH / EXTREME. Higher = more chase",
                     color: "text-destructive/80",
                     dot: "bg-destructive/80",
+                  },
+                  {
+                    name: "Volume Score",
+                    desc: "Turnover rate (Vol / MCap) — elevated activity vs baseline",
+                    color: "text-amber-400",
+                    dot: "bg-amber-400",
                   },
                 ].map((s) => (
                   <div key={s.name} className="flex gap-2.5">

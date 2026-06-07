@@ -500,8 +500,8 @@ export default function Dashboard() {
             <section>
               <SectionHeader
                 icon={Target}
-                title="Top Emerging Opportunities"
-                subtitle="Highest composite score across trend, momentum, volume and risk"
+                title="Early Opportunities"
+                subtitle="Highest Opportunity Score — still early in the cycle, before the move, not after"
                 color="text-primary"
               />
               {isLoading || !scan ? (
@@ -512,46 +512,19 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {scan.topOpportunities.map((asset) => (
+                  {scan.earlyOpportunities.map((asset) => (
                     <IntelligenceCard key={asset.id} asset={asset} />
                   ))}
                 </div>
               )}
             </section>
 
-            {/* ── Section 2: Momentum Leaders ── */}
-            <section>
-              <SectionHeader
-                icon={Zap}
-                title="Momentum Leaders"
-                subtitle="Assets accelerating faster than their 7-day baseline today"
-                color="text-accent"
-              />
-              {isLoading || !scan ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {Array(6).fill(0).map((_, i) => (
-                    <Skeleton key={i} className="h-14 bg-accent/10" />
-                  ))}
-                </div>
-              ) : scan.momentumLeaders.length > 0 ? (
-                <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                  {scan.momentumLeaders.map((asset, i) => (
-                    <CompactAssetRow key={asset.id} asset={asset} rank={i + 1} />
-                  ))}
-                </div>
-              ) : (
-                <div className="bg-card border border-white/5 rounded-lg p-8 text-center font-mono text-xs text-muted-foreground uppercase tracking-widest">
-                  No momentum signals detected — market is consolidating
-                </div>
-              )}
-            </section>
-
-            {/* ── Section 3: Volume Breakouts ── */}
+            {/* ── Section 2: Accumulation Candidates ── */}
             <section>
               <SectionHeader
                 icon={BarChart2}
-                title="Volume Breakouts"
-                subtitle="Unusual volume relative to market cap — potential accumulation or distribution"
+                title="Accumulation Candidates"
+                subtitle="Rising volume while price stays quiet — accumulation footprint before a move"
                 color="text-blue-400"
               />
               {isLoading || !scan ? (
@@ -560,25 +533,52 @@ export default function Dashboard() {
                     <Skeleton key={i} className="h-14 bg-blue-400/10" />
                   ))}
                 </div>
-              ) : scan.volumeBreakouts.length > 0 ? (
+              ) : scan.accumulationCandidates.length > 0 ? (
                 <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                  {scan.volumeBreakouts.map((asset, i) => (
+                  {scan.accumulationCandidates.map((asset, i) => (
                     <CompactAssetRow key={asset.id} asset={asset} rank={i + 1} />
                   ))}
                 </div>
               ) : (
                 <div className="bg-card border border-white/5 rounded-lg p-8 text-center font-mono text-xs text-muted-foreground uppercase tracking-widest">
-                  No volume breakouts detected
+                  No accumulation footprints detected — market is quiet
                 </div>
               )}
             </section>
 
-            {/* ── Section 4: High Conviction Trends ── */}
+            {/* ── Section 3: Narrative Builders ── */}
+            <section>
+              <SectionHeader
+                icon={Zap}
+                title="Narrative Builders"
+                subtitle="Steady multi-day strength well below all-time highs — a story building early"
+                color="text-accent"
+              />
+              {isLoading || !scan ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {Array(6).fill(0).map((_, i) => (
+                    <Skeleton key={i} className="h-14 bg-accent/10" />
+                  ))}
+                </div>
+              ) : scan.narrativeBuilders.length > 0 ? (
+                <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
+                  {scan.narrativeBuilders.map((asset, i) => (
+                    <CompactAssetRow key={asset.id} asset={asset} rank={i + 1} />
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-card border border-white/5 rounded-lg p-8 text-center font-mono text-xs text-muted-foreground uppercase tracking-widest">
+                  No narrative builders detected — no quiet uptrends forming
+                </div>
+              )}
+            </section>
+
+            {/* ── Section 4: High Conviction Setups ── */}
             <section>
               <SectionHeader
                 icon={TrendingUp}
-                title="High Conviction Trends"
-                subtitle="Strong and sustained trend strength across both 24h and 7d windows"
+                title="High Conviction Setups"
+                subtitle="Multiple signals aligning with Late Entry Risk still contained"
                 color="text-emerald-400"
               />
               {isLoading || !scan ? (
@@ -587,15 +587,15 @@ export default function Dashboard() {
                     <Skeleton key={i} className="h-14 bg-emerald-400/10" />
                   ))}
                 </div>
-              ) : scan.highConvictionTrends.length > 0 ? (
+              ) : scan.highConvictionSetups.length > 0 ? (
                 <div className="bg-card border border-white/5 rounded-lg overflow-hidden">
-                  {scan.highConvictionTrends.map((asset, i) => (
+                  {scan.highConvictionSetups.map((asset, i) => (
                     <CompactAssetRow key={asset.id} asset={asset} rank={i + 1} />
                   ))}
                 </div>
               ) : (
                 <div className="bg-card border border-white/5 rounded-lg p-8 text-center font-mono text-xs text-muted-foreground uppercase tracking-widest">
-                  No high conviction trends detected
+                  No high conviction setups — signals are not aligning right now
                 </div>
               )}
             </section>
