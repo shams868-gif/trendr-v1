@@ -100,6 +100,55 @@ function scoreAsset(c: any): ScoredAsset {
   };
 }
 
+// ─── Symbol/name aliases → canonical CoinGecko id ────────────────────────────
+const ASSET_ALIASES: Record<string, string> = {
+  btc: "bitcoin", xbt: "bitcoin", bitcoin: "bitcoin",
+  eth: "ethereum", ether: "ethereum", ethereum: "ethereum",
+  sol: "solana", solana: "solana",
+  bnb: "binancecoin",
+  xrp: "ripple",
+  ada: "cardano",
+  doge: "dogecoin",
+  dot: "polkadot",
+  avax: "avalanche-2",
+  matic: "matic-network", pol: "matic-network",
+  link: "chainlink",
+  ltc: "litecoin",
+  trx: "tron",
+  atom: "cosmos",
+  uni: "uniswap",
+  bch: "bitcoin-cash",
+  near: "near",
+  apt: "aptos",
+  arb: "arbitrum",
+  op: "optimism",
+  sui: "sui",
+  ena: "ethena",
+};
+
+// Find a single asset in the full scored list by symbol, id, or name.
+// Uses exact matches first (avoids "bitcoin" matching "bitcoin-cash").
+function findAssetInList(list: ScoredAsset[], term: string): ScoredAsset | null {
+  const t = term.toLowerCase().trim();
+  if (!t) return null;
+  const canonical = ASSET_ALIASES[t] ?? t;
+  // 1. exact symbol
+  let m = list.find((a) => a.symbol?.toLowerCase() === t);
+  if (m) return m;
+  // 2. exact id (canonical resolves aliases like btc → bitcoin)
+  m = list.find((a) => a.id?.toLowerCase() === canonical || a.id?.toLowerCase() === t);
+  if (m) return m;
+  // 3. exact name
+  m = list.find((a) => a.name?.toLowerCase() === canonical || a.name?.toLowerCase() === t);
+  if (m) return m;
+  // 4. id prefix match — prefer shortest id (bitcoin before bitcoin-cash)
+  const prefix = list
+    .filter((a) => a.id?.toLowerCase().startsWith(canonical))
+    .sort((a, b) => a.id.length - b.id.length);
+  if (prefix.length) return prefix[0];
+  return null;
+}
+
 // Server-side cache: avoid hammering CoinGecko on every page load
 let scanCache: { data: unknown; expiresAt: number } | null = null;
 const SCAN_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -145,16 +194,7 @@ function detectMode(question: string): { mode: QueryMode; assets: string[] } {
 }
 
 function buildIntelligenceContext(scan: any, mode: QueryMode, mentionedAssets: string[]): string {
-  const all: any[] = [
-    ...(scan.topOpportunities ?? []),
-    ...(scan.momentumLeaders ?? []),
-    ...(scan.volumeBreakouts ?? []),
-    ...(scan.highConvictionTrends ?? []),
-  ];
-
-  // Deduplicate by id
-  const seen = new Set<string>();
-  const unique = all.filter((a) => { if (seen.has(a.id)) return false; seen.add(a.id); return true; });
+  const fullList: ScoredAsset[] = scan.allAssets ?? [];
 
   let context = `=== TRENDRA MARKET INTELLIGENCE DATA ===\n`;
   context += `Scan Time: ${scan.scannedAt}\n`;
@@ -163,14 +203,16 @@ function buildIntelligenceContext(scan: any, mode: QueryMode, mentionedAssets: s
   context += `Top Gainer: ${scan.summary?.topGainer} | Top Loser: ${scan.summary?.topLoser}\n\n`;
 
   if (mode === "comparison" || mode === "single_asset") {
-    // Pull the specific assets if found in scan data
-    const found = unique.filter((a) =>
-      mentionedAssets.some(
-        (m) => a.symbol?.toLowerCase() === m || a.id?.toLowerCase().includes(m) || a.name?.toLowerCase().includes(m)
-      )
-    );
+    // Resolve each mentioned asset against the FULL top-200 scan (not just curated subsets)
+    const found: ScoredAsset[] = [];
+    const notFound: string[] = [];
+    for (const m of mentionedAssets) {
+      const asset = findAssetInList(fullList, m);
+      if (asset && !found.some((f) => f.id === asset.id)) found.push(asset);
+      else if (!asset) notFound.push(m);
+    }
     if (found.length > 0) {
-      context += `=== SPECIFIC ASSET DATA ===\n`;
+      context += `=== SPECIFIC ASSET DATA (resolved from top-200 scan) ===\n`;
       found.forEach((a) => {
         context += `\n${a.name} (${a.symbol?.toUpperCase()})\n`;
         context += `  Price: $${a.currentPrice} | 24h: ${a.priceChange24h?.toFixed(2)}% | 7d: ${a.priceChange7d?.toFixed(2)}%\n`;
@@ -181,8 +223,10 @@ function buildIntelligenceContext(scan: any, mode: QueryMode, mentionedAssets: s
         context += `  Risk Score: ${a.riskScore}/100 (higher = riskier)\n`;
         context += `  Opportunity Score: ${a.opportunityScore}/100\n`;
       });
-    } else {
-      context += `NOTE: The requested asset(s) [${mentionedAssets.join(", ")}] were not found in the current top-200 scan. Scores are unavailable.\n`;
+      context += `\n`;
+    }
+    if (notFound.length > 0) {
+      context += `NOTE: The requested asset(s) [${notFound.join(", ")}] were not found in the current top-200 scan. Scores are unavailable for these.\n`;
     }
   }
 
@@ -262,9 +306,11 @@ router.post("/intelligence/query", async (req, res) => {
     return;
   }
 
-  // Ensure we have scan data (use cache if available)
+  // Ensure we have scan data (use cache if available). Also rebuild if the cached
+  // scan is missing the full asset list, which the comparison/single-asset path needs.
   let scan = scanCache?.data as any;
-  if (!scan || Date.now() >= (scanCache?.expiresAt ?? 0)) {
+  const scanMissingFullList = !scan?.allAssets || scan.allAssets.length === 0;
+  if (!scan || Date.now() >= (scanCache?.expiresAt ?? 0) || scanMissingFullList) {
     try {
       const page1 = await cgFetch(
         "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=7d"
@@ -281,6 +327,7 @@ router.post("/intelligence/query", async (req, res) => {
       const bullishCount = scored.filter((a) => a.trendScore > 55).length;
       const bearishCount = scored.filter((a) => a.trendScore < 45).length;
       scan = {
+        allAssets: scored,
         topOpportunities, momentumLeaders, volumeBreakouts, highConvictionTrends,
         summary: {
           bullishCount, bearishCount, neutralCount: scored.length - bullishCount - bearishCount,
@@ -351,23 +398,17 @@ router.post("/intelligence/query", async (req, res) => {
       parsed = {};
     }
 
-    // Attach the relevant scored assets for display
-    const all: ScoredAsset[] = [
-      ...(scan.topOpportunities ?? []),
-      ...(scan.momentumLeaders ?? []),
-      ...(scan.volumeBreakouts ?? []),
-      ...(scan.highConvictionTrends ?? []),
-    ];
-    const seen = new Set<string>();
-    const unique = all.filter((a) => { if (seen.has(a.id)) return false; seen.add(a.id); return true; });
-
+    // Attach the relevant scored assets for display — resolve against the full top-200 list,
+    // preserving the order the user mentioned them (e.g. BTC first, ETH second)
+    const fullList: ScoredAsset[] = scan.allAssets ?? [];
     let assetsForResponse: ScoredAsset[] = [];
     if (mode === "comparison" || mode === "single_asset") {
-      assetsForResponse = unique.filter((a) =>
-        mentionedAssets.some(
-          (m) => a.symbol?.toLowerCase() === m || a.id?.toLowerCase().includes(m) || a.name?.toLowerCase().includes(m)
-        )
-      );
+      for (const m of mentionedAssets) {
+        const asset = findAssetInList(fullList, m);
+        if (asset && !assetsForResponse.some((a) => a.id === asset.id)) {
+          assetsForResponse.push(asset);
+        }
+      }
     }
     if (assetsForResponse.length === 0) {
       assetsForResponse = scan.topOpportunities?.slice(0, 4) ?? [];
@@ -400,7 +441,9 @@ router.post("/intelligence/query", async (req, res) => {
 router.get("/intelligence/market-scan", async (req, res) => {
   // Return cached result if still fresh
   if (scanCache && Date.now() < scanCache.expiresAt) {
-    res.json(scanCache.data);
+    // Strip the internal full asset list from the client payload
+    const { allAssets: _cachedAll, ...cachedPublic } = scanCache.data as any;
+    res.json(cachedPublic);
     return;
   }
 
@@ -461,6 +504,9 @@ router.get("/intelligence/market-scan", async (req, res) => {
     const topLoser = [...scored].sort((a, b) => a.priceChange24h - b.priceChange24h)[0]?.name ?? "";
 
     const result = {
+      // Full top-200 list kept ONLY in the server-side cache so the query path
+      // can resolve any asset (e.g. BTC/ETH). Stripped from the client response below.
+      allAssets: scored,
       topOpportunities,
       momentumLeaders,
       volumeBreakouts,
@@ -478,9 +524,11 @@ router.get("/intelligence/market-scan", async (req, res) => {
       scannedAt: new Date().toISOString(),
     };
 
-    // Store in server-side cache
+    // Store full object (with allAssets) in shared server-side cache
     scanCache = { data: result, expiresAt: Date.now() + SCAN_TTL_MS };
-    res.json(result);
+    // Strip allAssets from the client payload to keep it lean
+    const { allAssets, ...publicResult } = result;
+    res.json(publicResult);
   } catch (err) {
     req.log.error({ err }, "Market scan error");
     res.status(500).json({ error: "Failed to run market scan" });

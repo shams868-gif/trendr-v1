@@ -1,2 +1,3 @@
 - [Trendra architecture](trendra-arch.md) — JWT auth in localStorage, CoinGecko proxy server-side, Replit PG over Supabase
 - [Orval Params collision](orval-params-collision.md) — operations with both path+query params generate duplicate Params type; fix by making days a path segment
+- [Intelligence scan cache](intelligence-scan-cache.md) — every scanCache producer must include allAssets (full top-200) or comparisons silently fall back to wrong assets.
