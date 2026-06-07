@@ -1,19 +1,9 @@
 import { Router } from "express";
 import { GoogleGenAI } from "@google/genai";
+import { cgFetch, CoinGeckoError } from "../lib/coingecko";
+import { getScanCache, setScanCache, findScanAsset } from "../lib/scanCache";
 
 const router = Router();
-
-const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
-
-async function cgFetch(path: string): Promise<any> {
-  const headers: Record<string, string> = { "Accept": "application/json" };
-  if (process.env.COINGECKO_API_KEY) {
-    headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
-  }
-  const res = await fetch(`${COINGECKO_BASE}${path}`, { headers });
-  if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
-  return res.json() as Promise<any>;
-}
 
 function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
@@ -332,12 +322,14 @@ function buildScan(scored: ScoredAsset[]) {
 async function runMarketScan() {
   const pct = "1h,24h,7d,30d";
   const page1 = await cgFetch(
-    `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=${pct}`
+    `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=${pct}`,
+    { ttlMs: SCAN_TTL_MS }
   );
   // Stagger the two requests slightly to stay under rate limits.
   await new Promise((r) => setTimeout(r, 300));
   const page2 = await cgFetch(
-    `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=2&sparkline=false&price_change_percentage=${pct}`
+    `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=2&sparkline=false&price_change_percentage=${pct}`,
+    { ttlMs: SCAN_TTL_MS }
   );
   const scored = [...(page1 || []), ...(page2 || [])]
     .filter((c) => !isStablecoin(c))
@@ -394,9 +386,23 @@ function findAssetInList(list: ScoredAsset[], term: string): ScoredAsset | null 
   return null;
 }
 
-// Server-side cache: avoid hammering CoinGecko on every page load
-let scanCache: { data: unknown; expiresAt: number } | null = null;
+// Server-side scan cache lives in the shared scanCache module so the asset
+// routes can fall back to it when CoinGecko rate-limits a per-asset call.
 const SCAN_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+// Ensure the shared scan cache is populated and fresh, running a scan if needed.
+// Used both by this module and (via export) by the asset-detail fallback so any
+// asset visible in Radar can always be resolved.
+export async function ensureScan(): Promise<unknown | null> {
+  const current = getScanCache();
+  const missingFullList = !(current?.data as any)?.allAssets?.length;
+  if (!current || Date.now() >= current.expiresAt || missingFullList) {
+    const data = await runMarketScan();
+    setScanCache({ data, expiresAt: Date.now() + SCAN_TTL_MS });
+    return data;
+  }
+  return current.data;
+}
 
 // ─── Query result cache (10 min TTL, max 50 entries) ─────────────────────────
 const QUERY_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
@@ -571,15 +577,11 @@ router.post("/intelligence/query", async (req, res) => {
 
   // Ensure we have scan data (use cache if available). Also rebuild if the cached
   // scan is missing the full asset list, which the comparison/single-asset path needs.
-  let scan = scanCache?.data as any;
-  const scanMissingFullList = !scan?.allAssets || scan.allAssets.length === 0;
-  if (!scan || Date.now() >= (scanCache?.expiresAt ?? 0) || scanMissingFullList) {
-    try {
-      scan = await runMarketScan();
-      scanCache = { data: scan, expiresAt: Date.now() + SCAN_TTL_MS };
-    } catch (fetchErr) {
-      req.log.error({ fetchErr }, "Failed to fetch scan data for query");
-    }
+  let scan = getScanCache()?.data as any;
+  try {
+    scan = await ensureScan();
+  } catch (fetchErr) {
+    req.log.error({ fetchErr }, "Failed to fetch scan data for query");
   }
 
   if (!scan) {
@@ -682,21 +684,28 @@ router.post("/intelligence/query", async (req, res) => {
 
 // Market scan must be registered BEFORE /:assetId to avoid capture
 router.get("/intelligence/market-scan", async (req, res) => {
+  // Internal opt-in: include the full scored universe (ids only). Used by the
+  // radar-asset verification script to enumerate every Radar-eligible asset.
+  const includeIds = req.query.includeIds === "1";
+
+  const withIds = (scan: any) => {
+    const { allAssets, ...publicResult } = scan;
+    if (includeIds) {
+      publicResult.allAssetIds = (allAssets ?? []).map((a: any) => a.id);
+    }
+    return publicResult;
+  };
+
   // Return cached result if still fresh
-  if (scanCache && Date.now() < scanCache.expiresAt) {
-    // Strip the internal full asset list from the client payload
-    const { allAssets: _cachedAll, ...cachedPublic } = scanCache.data as any;
-    res.json(cachedPublic);
+  const cachedScan = getScanCache();
+  if (cachedScan && Date.now() < cachedScan.expiresAt) {
+    res.json(withIds(cachedScan.data));
     return;
   }
 
   try {
-    const result = await runMarketScan();
-    // Store full object (with allAssets) in shared server-side cache
-    scanCache = { data: result, expiresAt: Date.now() + SCAN_TTL_MS };
-    // Strip allAssets from the client payload to keep it lean
-    const { allAssets, ...publicResult } = result;
-    res.json(publicResult);
+    const result = (await ensureScan()) as any;
+    res.json(withIds(result));
   } catch (err) {
     req.log.error({ err }, "Market scan error");
     res.status(500).json({ error: "Failed to run market scan" });
@@ -706,19 +715,69 @@ router.get("/intelligence/market-scan", async (req, res) => {
 router.get("/intelligence/:assetId", async (req, res) => {
   const { assetId } = req.params;
 
+  // Normalize the inputs the intelligence report needs from either a live
+  // CoinGecko response or, on rate-limit/failure, the cached scan asset.
+  interface IntelInput {
+    name: string;
+    change24h: number;
+    change7d: number;
+    change30d: number;
+    volume: number;
+    marketCap: number;
+    currentPrice: number;
+    ath: number;
+  }
+
+  let input: IntelInput | null = null;
+
   try {
     const data = await cgFetch(
       `/coins/${assetId}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false`
     );
-
     const md = data.market_data || {};
-    const change24h: number = md.price_change_percentage_24h ?? 0;
-    const change7d: number = md.price_change_percentage_7d ?? 0;
-    const change30d: number = md.price_change_percentage_30d ?? 0;
-    const volume: number = md.total_volume?.usd ?? 0;
-    const marketCap: number = md.market_cap?.usd ?? 0;
     const currentPrice: number = md.current_price?.usd ?? 0;
-    const ath: number = md.ath?.usd ?? currentPrice;
+    input = {
+      name: data.name,
+      change24h: md.price_change_percentage_24h ?? 0,
+      change7d: md.price_change_percentage_7d ?? 0,
+      change30d: md.price_change_percentage_30d ?? 0,
+      volume: md.total_volume?.usd ?? 0,
+      marketCap: md.market_cap?.usd ?? 0,
+      currentPrice,
+      ath: md.ath?.usd ?? currentPrice,
+    };
+  } catch (err) {
+    const status = err instanceof CoinGeckoError ? err.status : 0;
+    // On a transient failure (429/5xx), fall back to the cached scan asset so an
+    // asset visible in Radar still gets an intelligence report.
+    if (status !== 404) {
+      const a = findScanAsset(assetId);
+      if (a) {
+        const cp: number = a.currentPrice ?? 0;
+        const athPct: number = a.athChangePercentage ?? 0;
+        input = {
+          name: a.name,
+          change24h: a.priceChange24h ?? 0,
+          change7d: a.priceChange7d ?? 0,
+          change30d: a.priceChange30d ?? 0,
+          volume: a.volume24h ?? 0,
+          marketCap: a.marketCap ?? 0,
+          currentPrice: cp,
+          ath: athPct < 0 ? cp / (1 + athPct / 100) : cp,
+        };
+        req.log.warn({ assetId }, "Intelligence served from scan-cache fallback");
+      }
+    }
+    if (!input) {
+      req.log.error({ err }, "Intelligence error");
+      const code = status === 404 ? 404 : 503;
+      res.status(code).json({ error: "Failed to generate intelligence report" });
+      return;
+    }
+  }
+
+  {
+    const { name, change24h, change7d, change30d, volume, marketCap, currentPrice, ath } = input;
 
     const momentumScore = clamp(50 + change24h * 2 + change7d * 0.5 + change30d * 0.2, 0, 100);
     const volRatio = marketCap > 0 ? clamp((volume / marketCap) * 200, 0, 40) : 0;
@@ -790,7 +849,7 @@ router.get("/intelligence/:assetId", async (req, res) => {
     }
 
     const sentimentText = trendScore > 65 ? "bullish" : trendScore > 35 ? "neutral" : "bearish";
-    const executiveSummary = `${data.name} is showing ${trendStrength} ${trendDirection} momentum with a Trend Score of ${trendScore}/100. Risk level is ${riskLevel} (${riskScore}/100). ${signals[0]?.message ?? ""}`;
+    const executiveSummary = `${name} is showing ${trendStrength} ${trendDirection} momentum with a Trend Score of ${trendScore}/100. Risk level is ${riskLevel} (${riskScore}/100). ${signals[0]?.message ?? ""}`;
 
     res.json({
       assetId,
@@ -803,9 +862,6 @@ router.get("/intelligence/:assetId", async (req, res) => {
       executiveSummary,
       sentiment: sentimentText,
     });
-  } catch (err) {
-    req.log.error({ err }, "Intelligence error");
-    res.status(500).json({ error: "Failed to generate intelligence report" });
   }
 });
 

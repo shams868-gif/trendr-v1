@@ -1,21 +1,38 @@
 import { Router } from "express";
+import { cgFetch, CoinGeckoError } from "../lib/coingecko";
+import { findScanAsset } from "../lib/scanCache";
+import { ensureScan } from "./intelligence";
 
 const router = Router();
 
-const COINGECKO_BASE = "https://api.coingecko.com/api/v3";
-
-async function cgFetch(path: string): Promise<any> {
-  const headers: Record<string, string> = {
-    "Accept": "application/json",
+// Build an asset-detail payload from a cached scan asset. Fields not captured by
+// the scan (rank/supply/description/links) are null; the ATH is derived from the
+// scan's all-time-high change percentage relative to the current price.
+function detailFromScanAsset(a: any) {
+  const cp: number = a.currentPrice ?? 0;
+  const athPct: number = a.athChangePercentage ?? 0;
+  const ath = athPct < 0 ? cp / (1 + athPct / 100) : cp;
+  return {
+    id: a.id,
+    name: a.name,
+    symbol: a.symbol,
+    image: a.image ?? null,
+    currentPrice: cp,
+    marketCap: a.marketCap ?? 0,
+    volume24h: a.volume24h ?? 0,
+    priceChange24h: a.priceChange24h ?? 0,
+    priceChange7d: a.priceChange7d ?? null,
+    priceChange30d: a.priceChange30d ?? null,
+    marketCapRank: null,
+    circulatingSupply: null,
+    totalSupply: null,
+    maxSupply: null,
+    allTimeHigh: ath,
+    allTimeHighDate: null,
+    description: null,
+    homepage: null,
+    twitterHandle: null,
   };
-  if (process.env.COINGECKO_API_KEY) {
-    headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
-  }
-  const res = await fetch(`${COINGECKO_BASE}${path}`, { headers });
-  if (!res.ok) {
-    throw new Error(`CoinGecko error: ${res.status} ${res.statusText}`);
-  }
-  return res.json() as Promise<any>;
 }
 
 router.get("/assets/search", async (req, res) => {
@@ -125,8 +142,38 @@ router.get("/assets/:assetId", async (req, res) => {
     };
     res.json(result);
   } catch (err) {
-    req.log.error({ err }, "Get asset error");
-    res.status(404).json({ error: "Asset not found" });
+    const status = err instanceof CoinGeckoError ? err.status : 0;
+
+    // Transient failure (429/5xx/network): fall back to the cached scan so any
+    // asset visible in Radar still resolves. If the scan isn't populated yet,
+    // build it once and retry the lookup.
+    if (status !== 404) {
+      let scanAsset = findScanAsset(assetId);
+      if (!scanAsset) {
+        try {
+          await ensureScan();
+          scanAsset = findScanAsset(assetId);
+        } catch (scanErr) {
+          req.log.error({ scanErr }, "Scan fallback failed for asset detail");
+        }
+      }
+      if (scanAsset) {
+        req.log.warn({ assetId }, "Asset detail served from scan-cache fallback");
+        res.json(detailFromScanAsset(scanAsset));
+        return;
+      }
+    }
+
+    // Genuine 404: the id is invalid and not in the scan universe.
+    if (status === 404) {
+      req.log.info({ assetId }, "Asset not found (genuine 404)");
+      res.status(404).json({ error: "Asset not found" });
+      return;
+    }
+
+    // Transient failure with no fallback available — signal retryable error.
+    req.log.error({ err, assetId }, "Get asset error (transient, no fallback)");
+    res.status(503).json({ error: "Asset data temporarily unavailable" });
   }
 });
 
@@ -136,12 +183,15 @@ router.get("/assets/:assetId/chart/:days", async (req, res) => {
 
   try {
     const data = await cgFetch(
-      `/coins/${assetId}/market_chart?vs_currency=usd&days=${daysNum}&interval=daily`
+      `/coins/${assetId}/market_chart?vs_currency=usd&days=${daysNum}&interval=daily`,
+      { ttlMs: 5 * 60 * 1000 }
     );
     res.json({ prices: data.prices || [] });
   } catch (err) {
-    req.log.error({ err }, "Chart data error");
-    res.status(500).json({ error: "Failed to fetch chart data" });
+    // The chart is non-critical; the UI renders a graceful "NO TELEMETRY" state
+    // for an empty series, so never fail the page over a rate-limited chart.
+    req.log.warn({ err, assetId }, "Chart data unavailable — returning empty series");
+    res.json({ prices: [] });
   }
 });
 
